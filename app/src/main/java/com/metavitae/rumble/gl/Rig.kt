@@ -124,7 +124,7 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
 
     fun reset() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         posX = homeX; posZ = 0f; yaw = if (facing > 0) (PI / 2).toFloat() else (-PI / 2).toFloat(); feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
-    fun setModel(m: Int) { if (m == model) return; model = m; build(); reset() }
+    fun changeModel(m: Int) { if (m == model) return; model = m; build(); reset() }
     fun play(pose: String, dur: Float, pk: Float, weight: Float = 1f) { act = Act(pose, dur, pk, weight) }
 
     private fun p(n: Node, mesh: Mesh, mat: Mat, x: Float = 0f, y: Float = 0f, z: Float = 0f, rx: Float = 0f, ry: Float = 0f, rz: Float = 0f, sx: Float = 1f, sy: Float = 1f, sz: Float = 1f): Part {

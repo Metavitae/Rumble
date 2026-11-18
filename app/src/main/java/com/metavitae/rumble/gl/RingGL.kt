@@ -101,7 +101,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private val rot = FloatArray(9); private val ori = FloatArray(3)
 
     fun looks(i: Int, model: Int, paint: Int, country: String) = view.queueEvent {
-        bots[i].setModel(model); looks[i].paint(paint); Flags.draw(country, flagTex[i].bmp); flagTex[i].dirty = true; ring.pads[i].r = looks[i].enamel.r; ring.pads[i].g = looks[i].enamel.g; ring.pads[i].b = looks[i].enamel.b }
+        bots[i].changeModel(model); looks[i].paint(paint); Flags.draw(country, flagTex[i].bmp); flagTex[i].dirty = true; ring.pads[i].r = looks[i].enamel.r; ring.pads[i].g = looks[i].enamel.g; ring.pads[i].b = looks[i].enamel.b }
     fun resetFight() = view.queueEvent { for (b in bots) b.reset(); fallStarted = false; ko = null; events.clear(); prevSt.forEach { it.fill(-1) } }
     fun startEntrance() = view.queueEvent { for (b in bots) { b.reset(); b.base = "crouch"; b.cur = Poses.all.getValue("crouch").copy(); b.k = 5f; b.bobAmp = .25f; b.eye = 0f; b.eyeTarget = 0f }
         Thread { Thread.sleep(300); view.queueEvent { bots[0].base = "hero"; bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = "hero"; bots[1].eyeTarget = 1f }
