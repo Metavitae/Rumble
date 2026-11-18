@@ -91,7 +91,10 @@ object Poses {
         for (k in listOf("jabH", "jabB", "cock", "hayH", "hayB")) all[k + "M"] = mirror(all.getValue(k))
     }
     /** the other hand: arms swapped, the twist the other way; legs keep their stance */
-    fun mirror(p: Pose): Pose { val o = p.copy(); fun s(a: String) = p[Pose.I.getValue(a)]; fun set(a: String, x: Float) { o.v[Pose.I.getValue(a)] = x }
+    fun mirror(p: Pose): Pose {
+        val o = p.copy()
+        fun s(a: String): Float = p[Pose.I.getValue(a)]
+        fun set(a: String, x: Float) { o.v[Pose.I.getValue(a)] = x }
         set("shLx", s("shRx")); set("shRx", s("shLx")); set("shLz", -s("shRz")); set("shRz", -s("shLz")); set("elLx", s("elRx")); set("elRx", s("elLx"))
         set("torsoY", -s("torsoY")); set("torsoZ", -s("torsoZ")); set("hipsX", -s("hipsX")); set("headY", -s("headY")); return o }
 }
@@ -216,7 +219,8 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         }
     }
 
-    fun fwdX() = sin(yaw); fun fwdZ() = cos(yaw)
+    fun fwdX() = sin(yaw)
+    fun fwdZ() = cos(yaw)
 
     private fun stance(s: Int): FloatArray { val lx = if (s > 0) .17f else -.17f; val lz = if (s > 0) .17f else -.05f; val c = cos(yaw); val sn = sin(yaw)
         return floatArrayOf(posX + lx * c + lz * sn, 0f, posZ - lx * sn + lz * c) }

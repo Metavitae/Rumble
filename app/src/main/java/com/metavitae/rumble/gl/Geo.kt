@@ -32,7 +32,9 @@ class Mesh(data: FloatArray) {
 }
 
 object Geo {
-    private class B { val f = ArrayList<Float>(4096); fun v(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float, w: Float) { f.add(x); f.add(y); f.add(z); f.add(nx); f.add(ny); f.add(nz); f.add(u); f.add(w) } }
+    private class B {
+        val f = ArrayList<Float>(4096)
+        fun v(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float, w: Float) { f.add(x); f.add(y); f.add(z); f.add(nx); f.add(ny); f.add(nz); f.add(u); f.add(w) } }
     private fun B.mesh() = Mesh(f.toFloatArray())
 
     /** A rounded box (the same idea as three.js RoundedBoxGeometry: a box whose edges are rounded by radius r). */
