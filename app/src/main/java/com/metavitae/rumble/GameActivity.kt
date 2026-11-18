@@ -1,7 +1,17 @@
 package com.metavitae.rumble
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import com.google.ar.core.ArCoreApk
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -27,11 +37,19 @@ import com.metavitae.rumble.engine.Fight
  * adb test doors: am start -n com.metavitae.rumble/.GameActivity --ez nointro true   (skip the opening)
  *                 ... --es go lab | demo                                               (open the Lab, or a demo fight)
  */
-class GameActivity : Activity() {
+class GameActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var sounds: Sounds
     @Volatile private var runner: FightRunner? = null
     private var pageReady = false
+    private lateinit var root: FrameLayout
+    private var ar: ArRing? = null
+    private var lite: LiteAr? = null
+    private var preview: PreviewView? = null
+    private var arWanted = false
+    private val askCam = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startAr() else { Diary.write(this, "AR camera permission refused"); js("R.arState('none','no camera permission')") }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -48,7 +66,12 @@ class GameActivity : Activity() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(r.url)
         }
         web.addJavascriptInterface(Bridge(), "Rumble")
-        setContentView(web)
+        // the camera picture (AR) sits behind a see-through page
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        // draw into the camera-hole side too (the 8T showed a black strip there)
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         immersive()
         val calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val go = intent.getStringExtra("go") ?: ""
@@ -80,7 +103,62 @@ class GameActivity : Activity() {
         js("R.ko({w:${r.winner},t:${r.tick},ov:${r.byOverheat},lh:$last,hits:[${a.hitsLanded},${c.hitsLanded}],dmg:[${a.damageDealt},${c.damageDealt}]})")
     }
 
+    // ------------------------------------------------------------------ AR: Google AR (8T) or camera-lite (POCO)
+    private fun hasCam() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    private fun arCam(v: FloatArray?, p: FloatArray?) {
+        if (v == null || p == null) { js("R.arCam(null)"); return }
+        val sb = StringBuilder(420).append("R.arCam([")
+        for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, v[i])) }
+        sb.append("],[")
+        for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, p[i])) }
+        js(sb.append("])").toString())
+    }
+    private fun startAr() {
+        if (!arWanted) return
+        if (!hasCam()) { askCam.launch(Manifest.permission.CAMERA); return }
+        decideAr(0)
+    }
+    private fun decideAr(tries: Int) {
+        val st = ArRing.status(this)
+        if (st.isTransient && tries < 15) { web.postDelayed({ decideAr(tries + 1) }, 200); return }
+        web.setBackgroundColor(Color.TRANSPARENT)
+        if (st == ArCoreApk.Availability.SUPPORTED_INSTALLED) {
+            val a = ArRing(this, { v, p -> arCam(v, p) }, { ok, missed -> js("R.arPlaced($ok,$missed)") })
+            root.addView(a.view, 0, FrameLayout.LayoutParams(-1, -1))
+            if (a.resume()) { ar = a; Diary.write(this, "AR start: Google AR"); js("R.arState('arcore','')"); return }
+            Diary.write(this, "AR: Google AR could not start (${a.failed}), camera-lite instead"); root.removeView(a.view); a.close()
+        }
+        val l = LiteAr(this, { @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation }, { web.width to web.height }, { v, p -> arCam(v, p) })
+        l.onPinned = { ok -> js("R.arPlaced($ok,false)") }
+        lite = l
+        val pv = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+        preview = pv; root.addView(pv, 0, FrameLayout.LayoutParams(-1, -1))
+        val f = ProcessCameraProvider.getInstance(this)
+        f.addListener({
+            runCatching {
+                val pro = f.get()
+                val pre = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
+                pro.unbindAll(); pro.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pre)
+            }.onFailure { Diary.write(this, "AR camera could not start: ${it.javaClass.simpleName}"); js("R.arState('none','camera did not start')") }
+        }, mainExecutor)
+        l.start()
+        Diary.write(this, "AR start: camera-lite (Google AR: $st)${if (l.ok) "" else ", NO turning sensor"}")
+        js("R.arState('lite','$st')")
+    }
+    private fun stopAr() {
+        arWanted = false
+        ar?.let { it.pause(); it.close(); root.removeView(it.view) }; ar = null
+        lite?.stop(); lite = null
+        preview?.let { runCatching { ProcessCameraProvider.getInstance(this).get().unbindAll() }; root.removeView(it) }; preview = null
+        web.setBackgroundColor(Color.parseColor("#0c0f1f"))
+    }
+
     inner class Bridge {
+        @JavascriptInterface fun arStart() { runOnUiThread { arWanted = true; if (ar == null && lite == null) startAr() } }
+        @JavascriptInterface fun arStop() { runOnUiThread { stopAr() } }
+        /** a tap on the screen, in the page's pixels (CSS px x density) */
+        @JavascriptInterface fun arTap(x: Float, y: Float) { ar?.tapAt(x, y); lite?.tapAt(x, y) }
+        @JavascriptInterface fun arClear() { ar?.clear(); lite?.clear(); js("R.arPlaced(false,false)") }
         /** Start a fight: level 0..2, demo = computer drives the player's robot too. The page calls go() after the bell. */
         @JavascriptInterface fun start(level: Int, demo: Boolean, seed: Double) {
             runner?.stop()
@@ -125,6 +203,7 @@ class GameActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (pageReady) js("R.back()") else super.onBackPressed() }
-    override fun onPause() { super.onPause(); runner?.paused = true; js("window.R && R.paused()") }
-    override fun onDestroy() { runner?.stop(); web.destroy(); sounds.release(); super.onDestroy() }
+    override fun onPause() { super.onPause(); runner?.paused = true; js("window.R && R.paused()"); ar?.pause(); lite?.stop() }
+    override fun onResume() { super.onResume(); ar?.resume(); lite?.start() }
+    override fun onDestroy() { runner?.stop(); stopAr(); web.destroy(); sounds.release(); super.onDestroy() }
 }

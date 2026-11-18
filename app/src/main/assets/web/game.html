@@ -30,8 +30,13 @@ button{font:inherit;color:inherit}
 .btn{font-family:var(--cond);font-weight:700;font-size:16px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink);
   background:var(--panel-solid);border:1px solid var(--line);border-radius:5px;padding:9px 14px;cursor:pointer;min-height:40px}
 .btn:active{transform:translateY(1px);background:#23294f}
+.btn:disabled{opacity:.45}
 .btn.gold{background:var(--gold);color:var(--outline);border-color:transparent}
-.btn.big{font-family:var(--display);font-weight:400;font-size:26px;letter-spacing:.04em;padding:10px 26px;box-shadow:0 4px 0 var(--gold-deep)}
+/* a raised button: a lit top face on a solid darker base, no soft shadow under the word */
+.btn.big{font-family:var(--display);font-weight:400;font-size:26px;letter-spacing:.05em;padding:9px 28px 8px;color:#2a1500;
+  background:linear-gradient(#ffd66b,#f3b630 55%,#e9a21f);border:2px solid #7a4306;border-radius:8px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.65),0 6px 0 #b86a12,0 6px 0 2px #7a4306;transform:translateY(-3px);text-shadow:0 1px 0 rgba(255,240,200,.7)}
+.btn.big:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 0 0 #b86a12,0 0 0 2px #7a4306;background:linear-gradient(#ffd66b,#f3b630 55%,#e9a21f)}
 .btn.ghost{background:transparent}
 .chip{font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;background:transparent;border:1px solid var(--line);
   border-radius:4px;padding:6px 10px;min-height:34px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink)}
@@ -146,6 +151,18 @@ body.film .hud,body.film .thumbs{opacity:0}
 #touchPad .read{font-family:var(--display);font-size:clamp(28px,10vh,64px);color:var(--gold);text-align:center;-webkit-text-stroke:1px var(--outline)}
 #touchPad .mid{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed var(--line)}
 #touchPad .counts{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom,0px));text-align:center;font-family:var(--cond);font-size:15px;color:var(--muted)}
+#viewBtn{pointer-events:auto;margin:6px auto 0;display:block;font-size:12px;padding:3px 10px;min-height:26px}
+#hurt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,30,20,.65));transition:opacity .35s}
+#hurt.on{opacity:1;transition:none}
+.ring.busy{width:26px;height:26px;border-color:rgba(168,173,200,.8);animation:tap .3s ease-out forwards}
+.fx.busy{font-family:var(--cond);font-weight:700;font-size:14px;color:var(--muted);-webkit-text-stroke:0;letter-spacing:.1em}
+/* AR placement */
+#arBar{position:fixed;left:0;right:0;bottom:0;z-index:12;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;
+  padding-top:10px;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(8,10,22,.8) 40%)}
+#arHint{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:12;max-width:min(560px,calc(100% - 36px));
+  text-align:center;font-family:var(--cond);font-weight:700;font-size:17px;letter-spacing:.04em;background:rgba(8,10,22,.78);border-radius:8px;padding:8px 14px}
+#arSize{font-family:var(--display);font-size:16px;min-width:84px;text-align:center;font-variant-numeric:tabular-nums}
+#arLost{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:11;font-family:var(--cond);font-weight:700;font-size:18px;background:rgba(8,10,22,.8);border-radius:8px;padding:10px 16px;text-align:center;pointer-events:none}
 #touchPad .done{position:absolute;top:max(10px,env(safe-area-inset-top,0px));right:max(18px,env(safe-area-inset-right,0px))}
 .btn:focus-visible,.chip:focus-visible,.sw:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.slam.show,#flash.go,.ring.tap{animation:none}}
@@ -162,6 +179,7 @@ body.film .hud,body.film .thumbs{opacity:0}
     <div class="row"><span>Paint</span><div class="opts" id="optPaint"></div></div>
     <div class="row"><span>Country</span><div class="opts" id="optCountry"></div></div>
     <div class="row"><span>Opponent</span><div class="opts" id="optLevel"></div></div>
+    <div class="row"><span>Ring</span><div class="opts" id="optRing"></div></div>
     <div class="fight"><button class="btn gold big" id="fightBtn">Fight!</button></div>
     <div class="foot"><button class="btn ghost" id="howBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
   </div>
@@ -170,7 +188,7 @@ body.film .hud,body.film .thumbs{opacity:0}
 <!-- Fight HUD -->
 <div class="hud pad" id="hud" hidden>
   <div class="card"><img class="flag" alt="" id="flagA"><div class="who"><b id="nameA">You</b><span id="metaA"></span></div><div class="hp" id="hpWrapA"><i id="hpA"></i></div><div class="en"><i id="enA"></i></div></div>
-  <div><div class="clock" id="clock"><b id="clockNum">90</b><span id="clockLbl">Overheat in</span></div><button class="btn" id="pauseBtn">Pause</button></div>
+  <div><div class="clock" id="clock"><b id="clockNum">90</b><span id="clockLbl">Overheat in</span></div><button class="btn" id="pauseBtn">Pause</button><button class="btn" id="viewBtn">View: Ringside</button></div>
   <div class="card right"><img class="flag" alt="" id="flagB"><div class="who"><b id="nameB">Computer</b><span id="metaB"></span></div><div class="hp" id="hpWrapB"><i id="hpB"></i></div><div class="en"><i id="enB"></i></div></div>
 </div>
 <div class="thumbs pad" id="thumbs" hidden><div class="zone">Left fist</div><div id="hint">Tap = jab · hold, let go = haymaker · flick up = head · two thumbs = guard · swipe = lean</div><div class="zone">Right fist</div></div>
@@ -188,6 +206,17 @@ body.film .hud,body.film .thumbs{opacity:0}
   <div class="acts"><button class="btn" id="homeBtn">Home</button><button class="btn gold" id="againBtn">Rematch</button></div>
 </div>
 <div id="flash"></div>
+<div id="hurt"></div>
+
+<!-- AR: put the ring on a real table -->
+<div id="arHint" hidden>Point the phone at a table or the floor, then tap where the ring goes</div>
+<div id="arLost" hidden>Looking for the ring… move the phone slowly</div>
+<div id="arBar" class="pad" hidden>
+  <button class="btn" id="arBack">Back</button>
+  <button class="btn" id="arSmaller" aria-label="Smaller ring">−</button><div id="arSize">45 cm</div><button class="btn" id="arBigger" aria-label="Bigger ring">+</button>
+  <button class="btn" id="arMove">Move ring</button>
+  <button class="btn gold big" id="arFight" disabled>Fight!</button>
+</div>
 
 <!-- Pause -->
 <div class="sheet" id="pause" hidden><div class="box"><h2>Paused</h2><p>The fight is stopped. Nothing moves until you go on.</p>
@@ -275,7 +304,7 @@ const flagURL = {}; for (const k of CODES) flagURL[k] = flagCanvas(k).toDataURL(
 /* ---------- renderer: high quality unless this phone is slow (the Lab speed check or the watchdog lowers it) ---------- */
 let quality = store.get('quality', 'high');
 const stage = $('#stage');
-const renderer = new THREE.WebGLRenderer({ antialias:true });
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality === 'high'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -286,7 +315,8 @@ const scene = new THREE.Scene();
 { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0,0,0,256);
   g.addColorStop(0,'#0c0f1f'); g.addColorStop(.55,'#1a1f3d'); g.addColorStop(1,'#0c0f1f'); x.fillStyle = g; x.fillRect(0,0,4,256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-scene.fog = new THREE.Fog(0x0c0f1f, 9, 22);
+const arenaBg = scene.background, arenaFog = new THREE.Fog(0x0c0f1f, 9, 22);
+scene.fog = arenaFog;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(36, innerWidth/innerHeight, 0.05, 80);
@@ -343,7 +373,37 @@ floor.rotation.x = -Math.PI/2; floor.position.y = -.3; floor.receiveShadow = tru
 const ropeMat = new THREE.MeshPhysicalMaterial({ color:0xf1eee6, roughness:.4, clearcoat:.5 });
 const padMats = [new THREE.MeshPhysicalMaterial({ color:0xd7262e, roughness:.3, clearcoat:1 }), new THREE.MeshPhysicalMaterial({ color:0x2456c8, roughness:.3, clearcoat:1 }), new THREE.MeshPhysicalMaterial({ color:0xf1eee6, roughness:.3, clearcoat:1 })];
 for (const [x,z,p] of [[-H,-H,0],[H,H,1],[H,-H,2],[-H,H,2]]){ part(new THREE.CylinderGeometry(.055,.065,1.3,20), chromeRing, scene, x,.65,z); part(RB(.16,1.05,.16,.06), padMats[p], scene, x*.985,.68,z*.985); }
-for (const y of [.42,.75,1.08]) for (const [x,z,ry] of [[0,H,0],[0,-H,0],[H,0,Math.PI/2],[-H,0,Math.PI/2]]){ const r = part(new THREE.CylinderGeometry(.02,.02,RING,10), ropeMat, scene, x,y,z, 0,ry,Math.PI/2); r.castShadow=false; }
+/* in AR the real table shows through: only the robots' and the ring's shadows are drawn on it */
+const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(RING*3, RING*3), new THREE.ShadowMaterial({ opacity:.38 }));
+shadowCatcher.rotation.x = -Math.PI/2; shadowCatcher.position.y = -.299; shadowCatcher.receiveShadow = true; shadowCatcher.visible = false; scene.add(shadowCatcher);
+
+/* ---------- the ropes: real rope physics (points on springs, tied to the posts), pushed by anything that touches them ---------- */
+const ROPE_N = 13, ropes = [];
+for (const y of [.42,.75,1.08]) for (const [a, b] of [[[-H,-H],[H,-H]],[[H,-H],[H,H]],[[H,H],[-H,H]],[[-H,H],[-H,-H]]]){
+  const pts = [], prev = [];
+  for (let i=0;i<ROPE_N;i++){ const u = i/(ROPE_N-1); const p = new THREE.Vector3(lerp(a[0]*.985,b[0]*.985,u), y, lerp(a[1]*.985,b[1]*.985,u)); pts.push(p); prev.push(p.clone()); }
+  ropes.push({ pts, prev, rest: pts[0].distanceTo(pts[1]) });
+}
+const ropeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.02,.02,1,8), ropeMat, ropes.length*(ROPE_N-1));
+ropeMesh.frustumCulled = false; scene.add(ropeMesh);
+const ropeSpheres = [], _up = new THREE.Vector3(0,1,0), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
+function kickRopes(amount){ for (const r of ropes) for (let i=1;i<ROPE_N-1;i++){ const k = Math.sin(i/(ROPE_N-1)*Math.PI)*amount; r.prev[i].x -= (rnd()-.5)*k; r.prev[i].y -= (rnd()-.5)*k*1.5; r.prev[i].z -= (rnd()-.5)*k; } }
+function updateRopes(dt){
+  dt = Math.min(dt, 1/30); if (dt <= 0) return;
+  for (const r of ropes){
+    for (let i=1;i<ROPE_N-1;i++){ const p = r.pts[i], q = r.prev[i];
+      const vx = (p.x-q.x)*.985, vy = (p.y-q.y)*.985, vz = (p.z-q.z)*.985; q.copy(p); p.x += vx; p.y += vy - 1.2*dt*dt; p.z += vz; }
+    for (let it=0; it<6; it++){
+      for (let i=0;i<ROPE_N-1;i++){ const p1 = r.pts[i], p2 = r.pts[i+1]; _d.subVectors(p2,p1); const L = _d.length() || 1e-6, diff = (L - r.rest)/L;
+        if (i === 0){ p2.addScaledVector(_d, -diff); } else if (i+1 === ROPE_N-1){ p1.addScaledVector(_d, diff); } else { p1.addScaledVector(_d, diff*.5); p2.addScaledVector(_d, -diff*.5); } }
+      for (const s of ropeSpheres) for (let i=1;i<ROPE_N-1;i++){ const p = r.pts[i]; _d.subVectors(p, s.c); const L = _d.length(); if (L < s.r && L > 1e-5) p.addScaledVector(_d, (s.r - L)/L); }
+    }
+  }
+  let k = 0;
+  for (const r of ropes) for (let i=0;i<ROPE_N-1;i++){ const a = r.pts[i], b = r.pts[i+1]; _d.subVectors(b,a); const L = _d.length();
+    _q.setFromUnitVectors(_up, _d.divideScalar(L || 1)); _s.set(1, L, 1); _m.compose(v3.addVectors(a,b).multiplyScalar(.5), _q, _s); ropeMesh.setMatrixAt(k++, _m); }
+  ropeMesh.instanceMatrix.needsUpdate = true;
+}
 
 /* ---------- poses (joint angles in radians; the feet stay planted by themselves) ---------- */
 const DEFAULT = { hipsX:0, torsoX:0, torsoY:0, torsoZ:0, headX:0, headY:0, shLx:0, shLz:0, elLx:0, shRx:0, shRz:0, elRx:0, thLx:0, thLz:0, thRx:0, thRz:0, knLx:0, knRx:0, rootZ:0 };
@@ -387,7 +447,15 @@ function makeMats(color, flagTex){ return {
 }; }
 
 /* ---------- the robots: two original 70s-style designs, the same skeleton and the same strength ---------- */
-const v3 = new THREE.Vector3(), box = new THREE.Box3();
+const v3 = new THREE.Vector3(), box = new THREE.Box3(), _hf = new THREE.Vector3();
+/* the pair circles each other a little and steps in and out (looks only: the rules never see it). A function of time, so replays match. */
+let fwFrozen = false;
+function footwork(t){
+  if (fwFrozen) return;
+  const th = .32*Math.sin(t*.21) + .12*Math.sin(t*.53 + 1), ux = Math.cos(th), uz = -Math.sin(th);
+  ROBOTS.forEach((r, i) => { if (r.rag) return; const s = i ? 1 : -1, d = .62 + .05*Math.sin(t*.9 + i*2.1) + .03*Math.sin(t*2.3 + i);
+    r.pos.set(ux*d*s, 0, uz*d*s); r.yaw = Math.atan2(-s*ux, -s*uz); });
+}
 class Robot {
   constructor(id, homeX, facing, paint, country, model){
     this.id = id; this.homeX = homeX; this.facing = facing; this.paint = paint; this.country = country; this.model = model;
@@ -396,7 +464,21 @@ class Robot {
     this.build(); this.reset();
   }
   reset(){ this.rag = null; this.action = null; this.base = 'guard'; this.drive = null; this.k = 26; this.bobAmp = 1; this.cur = pose('guard'); this.eye = this.eyeTarget = 1; this.snap = false;
-    this.j.pivot.rotation.set(0,0,0); this.j.root.position.set(this.homeX,0,0); this.apply(); }
+    this.pos = new THREE.Vector3(this.homeX,0,0); this.yaw = this.facing > 0 ? Math.PI/2 : -Math.PI/2; this.feet = null; this.steps = [null, null]; this.stepWait = 0;
+    this.j.pivot.rotation.set(0,0,0); this.j.root.position.set(this.homeX,0,0); this.j.root.rotation.y = this.yaw; this.apply(); }
+  /* footwork: where each boot should be (stance), and a step when the body has moved away from a planted boot */
+  stanceAt(s, out){ const lx = s > 0 ? .17 : -.17, lz = s > 0 ? .17 : -.05, c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+    return out.set(this.pos.x + lx*c + lz*sn, 0, this.pos.z - lx*sn + lz*c); }
+  stepFeet(dt){
+    if (this.rag) return;
+    if (!this.feet){ this.feet = [this.stanceAt(1, new THREE.Vector3()), this.stanceAt(-1, new THREE.Vector3())]; }
+    this.stepWait -= dt;
+    for (let k=0;k<2;k++){
+      const st = this.steps[k];
+      if (st){ st.t += dt/.2; const u = Math.min(1, st.t); this.feet[k].lerpVectors(st.from, st.to, ease(u)); this.feet[k].y = .07*Math.sin(Math.PI*u); if (u >= 1){ this.feet[k].y = 0; this.steps[k] = null; this.stepWait = .06; } }
+      else if (!this.steps[1-k] && this.stepWait <= 0){ const want = this.stanceAt(k ? -1 : 1, new THREE.Vector3()); if (want.distanceTo(this.feet[k]) > .085) this.steps[k] = { from:this.feet[k].clone(), to:want, t:0 }; }
+    }
+  }
   build(){
     const j = this.j;
     const root = new THREE.Group(); root.rotation.y = this.facing > 0 ? Math.PI/2 : -Math.PI/2; scene.add(root); j.root = root;
@@ -529,9 +611,11 @@ class Robot {
   setPaint(i){ this.paint = i; this.m.enamel.color.set(PAINTS[i][1]); }
   setCountry(c){ this.country = c; COUNTRIES[c].draw(this.flagTex.image.getContext('2d'),200,120); this.flagTex.needsUpdate = true; }
   play(name, dur, pk, onPeak){ this.action = { pose:name, dur, pk, t:0, fired:false, onPeak }; }
-  headFront(out = new THREE.Vector3()){ this.j.head.getWorldPosition(out); out.y += .1; out.x += this.facing*.17; return out; }
-  chestFront(out = new THREE.Vector3()){ this.j.head.getWorldPosition(out); out.y -= .32; out.x += this.facing*.2; return out; }
+  fwd(out = new THREE.Vector3()){ return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  headFront(out = new THREE.Vector3()){ this.j.head.getWorldPosition(out); out.y += .1; return out.addScaledVector(this.fwd(_hf), .17); }
+  chestFront(out = new THREE.Vector3()){ this.j.head.getWorldPosition(out); out.y -= .32; return out.addScaledVector(this.fwd(_hf), .2); }
   update(dt, t){
+    this.stepFeet(dt);
     if (this.rag) this.ragStep(dt);
     else {
       const tg = pose(this.base), b = this.bobAmp;
@@ -554,15 +638,34 @@ class Robot {
   apply(){
     const p = this.cur, j = this.j;
     const drop = Math.max(legDrop(p.thLx,p.thLz,p.knLx), legDrop(p.thRx,p.thRz,p.knRx));
-    j.hips.position.set(p.hipsX, drop + (this.rag ? 0 : (this.bobY||0)), 0);
+    j.root.rotation.y = this.yaw;
+    j.root.position.set(this.pos.x + Math.sin(this.yaw)*p.rootZ, 0, this.pos.z + Math.cos(this.yaw)*p.rootZ);
     j.torso.rotation.set(p.torsoX, p.torsoY, p.torsoZ);
     j.head.rotation.set(p.headX, p.headY, 0);
     j.shL.rotation.set(p.shLx, 0, p.shLz); j.shR.rotation.set(p.shRx, 0, p.shRz);
     j.elL.rotation.x = p.elLx; j.elR.rotation.x = p.elRx;
-    j.thL.rotation.set(p.thLx, 0, p.thLz); j.thR.rotation.set(p.thRx, 0, p.thRz);
-    j.knL.rotation.x = p.knLx; j.knR.rotation.x = p.knRx;
-    j.anL.rotation.x = -(p.thLx + p.knLx); j.anR.rotation.x = -(p.thRx + p.knRx);
-    j.root.position.x = this.homeX + this.facing*p.rootZ;
+    if (this.rag || !this.feet){
+      j.hips.position.set(p.hipsX, drop + (this.rag ? 0 : (this.bobY||0)), 0);
+      j.thL.rotation.set(p.thLx, 0, p.thLz); j.thR.rotation.set(p.thRx, 0, p.thRz);
+      j.knL.rotation.x = p.knLx; j.knR.rotation.x = p.knRx;
+      j.anL.rotation.x = -(p.thLx + p.knLx); j.anR.rotation.x = -(p.thRx + p.knRx);
+    } else {
+      // the boots stay where they stand on the mat; the hips sit a little low (boxer's knees) and each leg reaches its boot
+      const c = Math.cos(this.yaw), sn = Math.sin(this.yaw), rx = j.root.position.x, rz = j.root.position.z;
+      const loc = [0,1].map(k => { const f = this.feet[k], dx = f.x - rx, dz = f.z - rz; return [dx*c - dz*sn, f.y, dx*sn + dz*c]; });
+      let hy = drop - .045 + (this.bobY||0);
+      for (let k=0;k<2;k++){ const s = k ? -1 : 1, [fx,fy,fz] = loc[k], hx = fx - (p.hipsX + s*.14), hz = fz - .05;
+        hy = Math.min(hy, .14 + fy + Math.sqrt(Math.max(.01, .8*.8 - hx*hx - hz*hz))); }
+      j.hips.position.set(p.hipsX, hy, 0);
+      for (let k=0;k<2;k++){ const s = k ? -1 : 1, [fx,fy,fz] = loc[k];
+        const dx = fx - (p.hipsX + s*.14), dy = (fy + .10) - (hy - .04), dz = (fz - .05);
+        const tz = Math.atan2(dx, -dy), v = Math.hypot(dx, dy), D = clamp(Math.hypot(v, dz), .2, .815);
+        const a = Math.acos(clamp((.42*.42 + D*D - .40*.40)/(2*.42*D), -1, 1));
+        const kn = Math.PI - Math.acos(clamp((.42*.42 + .40*.40 - D*D)/(2*.42*.40), -1, 1));
+        const th = -(Math.atan2(dz, v) + a);
+        const T = k ? j.thR : j.thL, K = k ? j.knR : j.knL, An = k ? j.anR : j.anL;
+        T.rotation.set(th, 0, tz); K.rotation.x = kn; An.rotation.x = -(th + kn); An.rotation.z = -tz; }
+    }
     if (this.rag){
       const r = this.rag; j.pivot.rotation.set(-r.theta, 0, r.roll*r.theta/(Math.PI/2));
       j.root.position.y = 0; j.root.updateMatrixWorld(true); box.setFromObject(j.root);
@@ -701,7 +804,7 @@ let mode = 'boot';          // boot | home | entrance | fight | film | result | 
 let buf = [], lastPkt = null, lastWall = 0, prevState = [null, null], startTick = [0,0];
 let simT = 0, timeScale = 1;
 function resetFightView(){
-  buf = []; lastPkt = null; prevState = [null, null]; startTick = [0,0]; lastHp[0] = lastHp[1] = 1000; overheatShown = false;
+  buf = []; lastPkt = null; prevState = [null, null]; startTick = [0,0]; lastHp[0] = lastHp[1] = 1000; overheatShown = false; fwFrozen = false; ar.opaque = false; if (ar.on) arLook(true);
   ROBOTS.forEach(r => r.reset()); stopParty(); clearOverlays();
 }
 let overheatShown = false;
@@ -728,6 +831,8 @@ function feed(p, live){
       else S(pick(['r_hit1','r_hit2','r_hit3','r_hit4','r_mhit1','r_mhit3','r_mhit4']), .85);
       shake(to === 0 ? (big ? .09 : .04) : (big ? .06 : .025));
       if (live && to === 0) buzz(big ? 80 : 30); else if (live && big) buzz(15);
+      if (to === 0 && view === 'eyes' && mode === 'fight') hurtFlash();
+      if (big) kickRopes(.012);
       tgt.play('react', big ? .5 : .32, .22); tgt.action.weight = big ? 1 : .55;
       if (live && !fx.silent) popText(pos, `-${(dmg/10).toFixed(dmg % 10 ? 1 : 0)}`, big);
     } else if (type === EV.BLOCKED){
@@ -791,10 +896,12 @@ function buildHome(){
     b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
   mk($('#optCountry'), CODES, c => c === choice.country, c => { choice.country = c; store.set('country', c); A.setCountry(c); }, (b,c) => b.innerHTML = `<img alt="" src="${flagURL[c]}">${c}`);
   mk($('#optLevel'), LEVELS, (l,i) => i === choice.level, (l,i) => { choice.level = i; store.set('level', i); }, (b,l) => b.textContent = l);
+  mk($('#optRing'), ['screen','camera'], r => (r === 'camera') === ar.want, r => { ar.want = r === 'camera'; store.set('ring', r); }, (b,r) => b.textContent = r === 'camera' ? 'On a table (camera)' : 'On the screen');
   $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
 }
 function goHome(){
   if (AND) try { AND.stop(); } catch(e){}
+  closeAr(); A.j.head.visible = true; camera.fov = 36; camera.updateProjectionMatrix();
   mode = 'home'; timeScale = 1; resetFightView();
   $('#hud').hidden = $('#thumbs').hidden = true; $('#pause').hidden = true; $('#home').hidden = false;
   A.setModel(choice.model); A.setPaint(choice.paint); A.setCountry(choice.country);
@@ -839,23 +946,34 @@ function toBell(){
   slam($('#fightCall'), true); S('r_bell1', .8); setTimeout(() => S('r_bell1', .7), 300);
   setTimeout(() => { $('#fightCall').hidden = true; ROBOTS.forEach(r => r.k = 30); }, 1000);
   setTimeout(() => { $('#hint').style.opacity = 0; }, 7000);
-  mode = 'fight'; if (AND) AND.go();
+  mode = 'fight'; setView(view); if (AND) AND.go();
   hudBars([[1000,1000],[1000,1000]]); hudClock(0, 0);
 }
 function pauseFight(){ if (AND) AND.pause(true); $('#pause').hidden = false; releaseAll(); }
 function resumeFight(){ $('#pause').hidden = true; lastWall = performance.now(); if (AND) AND.pause(false); }
 
 /* ---------- the thumbs ---------- */
-const HOLD_MS = 150, FLICK_PX = 16, SWIPE_PX = 44;
+const HOLD_MS = 190, FLICK_PX = 14, SWIPE_PX = 34;
+const COST = { jab:80, hay:200, lean:150 };
 const touches = new Map();
-let guardOn = false, sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0 };
+let guardOn = false, sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
 const send = c => { if (AND) try { AND.cmd(c); } catch(e){} };
 function ripple(x, y, kind){ const el = document.createElement('div'); el.className = 'ring ' + kind; el.style.left = x+'px'; el.style.top = y+'px';
   if (kind === 'tap') { el.style.borderColor = 'var(--gold)'; document.body.appendChild(el); setTimeout(() => el.remove(), 400); return el; }
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('full')); return el; }
+let busyAt = 0;
+function busyText(x, y, word){ const now = performance.now(); if (now - busyAt < 250) return; busyAt = now;
+  const el = document.createElement('div'); el.className = 'fx busy'; el.textContent = word === 'busy' ? 'WAIT' : 'NO ENERGY'; el.style.left = x+'px'; el.style.top = (y-34)+'px';
+  document.body.appendChild(el); el.animate([{ opacity:1, transform:'translate(-50%,-50%)' }, { opacity:0, transform:'translate(-50%,-140%)' }], { duration:600 }); setTimeout(() => el.remove(), 620); }
 function readTouch(kind, t){  // what this touch became (for the fight, or for the Lab's touch check)
   if (padOpen) return padShow(kind, t);
   if (mode !== 'fight' || !$('#pause').hidden) return;
+  // the rules ignore a punch while your robot is still busy or out of energy: show that, so a tap never just vanishes
+  const me = lastPkt ? lastPkt.f[0] : null, busy = me && me[2] !== ST.IDLE && me[2] !== ST.GUARD, tired = k => me && me[1] < COST[k];
+  if ((kind === 'jab' || kind === 'hay' || kind === 'leanL' || kind === 'leanR') && (busy || tired(kind.startsWith('lean') ? 'lean' : kind))){
+    if (kind !== 'leanL' && kind !== 'leanR') ripple(t.x, t.y, 'busy');
+    busyText(t.x, t.y, busy ? 'busy' : 'tired'); sentMoves.ignored++;
+  }
   if (kind === 'jab'){ send(`J,${t.hand},${t.head ? 1 : 0}`); ripple(t.x, t.y, 'tap'); sentMoves.jab++; if (t.head) sentMoves.head++; }
   else if (kind === 'hay'){ send(`H,${t.hand},${t.head ? 1 : 0}`); t.ring = ripple(t.x, t.y, 'hold'); sentMoves.hay++; if (t.head) sentMoves.head++; }
   else if (kind === 'release'){ send('R'); if (t.ring) { t.ring.remove(); t.ring = null; } }
@@ -864,9 +982,10 @@ function readTouch(kind, t){  // what this touch became (for the fight, or for t
   else if (kind === 'leanL' || kind === 'leanR'){ send(kind === 'leanL' ? 'SL' : 'SR'); sentMoves.lean++; }
 }
 addEventListener('pointerdown', e => {
-  if (mode === 'entrance'){ toBell(); return; }
-  if (mode !== 'fight' && !padOpen) return;
   if (e.target.closest && e.target.closest('button')) return;
+  if (mode === 'entrance'){ toBell(); return; }
+  if (mode === 'arplace'){ if (AND) AND.arTap(e.clientX*devicePixelRatio, e.clientY*devicePixelRatio); return; }
+  if (mode !== 'fight' && !padOpen) return;
   const t = { id:e.pointerId, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t0:performance.now(), hand: e.clientX < innerWidth/2 ? 0 : 1, kind:null, head:false };
   // a second thumb while the first is still deciding = guard (both thumbs down)
   for (const o of touches.values()) if (o.kind === null){ clearTimeout(o.timer); o.kind = 'guard'; t.kind = 'guard'; guardOn = true; readTouch('guardOn', t); break; }
@@ -884,7 +1003,7 @@ addEventListener('pointermove', e => {
 });
 function endTouch(e, cancelled){
   const t = touches.get(e.pointerId); if (!t) return; touches.delete(e.pointerId); clearTimeout(t.timer);
-  if (t.kind === null && !cancelled){ t.kind = 'jab'; readTouch('jab', t); }
+  if (t.kind === null && !cancelled){ if (e.clientY - t.y0 < -FLICK_PX) t.head = true; t.kind = 'jab'; readTouch('jab', t); }
   else if (t.kind === 'hay') readTouch('release', t);
   else if (t.kind === 'guard' && guardOn){ guardOn = false; readTouch('guardOff', t); for (const o of touches.values()) if (o.kind === 'guard') o.kind = 'dead'; }
 }
@@ -900,6 +1019,7 @@ function startFilm(r){
   const wasDemo = mode === 'demo';
   releaseAll(); $('#pause').hidden = true;
   film.r = r; film.wasDemo = wasDemo; mode = 'film';
+  A.j.head.visible = true; camera.fov = 36; plainCamera(); camera.updateProjectionMatrix();
   const loser = ROBOTS[1 - r.w];
   if (r.lh){ const lh = r.lh; film.P.copy(lh[4] ? loser.headFront() : loser.chestFront()); }
   else loser.headFront(film.P);
@@ -921,14 +1041,16 @@ function rewindTo(tick){   // put both robots exactly where they were at that ti
 function startReplay(i){
   const lh = film.r.lh; film.phase = 'replay'; film.rep = i;
   rewindTo(lh[0] - 48); timeScale = REP_SPEED[i-1];
+  if (ar.on){ ar.opaque = true; arLook(false); }
   document.body.classList.add('film'); $('#ko').hidden = true; setTag(`Replay ${i} of 3`);
 }
 function startFall(){
   const r = film.r, loser = ROBOTS[1 - r.w];
   if (r.lh) rewindTo(r.lh[0]);
-  film.phase = 'fall'; film.rest = 0; timeScale = .25; $('#ko').hidden = true; setTag('Slow motion'); document.body.classList.add('film');
+  film.phase = 'fall'; film.rest = 0; timeScale = .25; fwFrozen = true;
+  if (ar.on){ ar.opaque = false; arLook(true); } $('#ko').hidden = true; setTag('Slow motion'); document.body.classList.add('film');
   ROBOTS[r.w].drive = null;
-  loser.startRag(1.6, () => { const p = loser.j.hips.getWorldPosition(new THREE.Vector3()); burst(p, 30, 'cool'); shake(.05); S('r_fall1', 1); });
+  loser.startRag(1.6, () => { const p = loser.j.hips.getWorldPosition(new THREE.Vector3()); burst(p, 30, 'cool'); shake(.05); S('r_fall1', 1); kickRopes(.03); });
   const side = loser.facing > 0 ? -1 : 1;
   cut(new THREE.Vector3(loser.homeX + side*-1.9, .7, 3.3), new THREE.Vector3(loser.homeX - side*.3, .65, 0));
   glide(new THREE.Vector3(loser.homeX + side*-1.5, .9, 2.6), new THREE.Vector3(loser.homeX - side*.5, .5, 0), 5);
@@ -947,8 +1069,8 @@ function startWin(){
   $('#stTime').textContent = `${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; $('#stHits').textContent = `${r.hits[0]} / ${r.hits[1]}`; $('#stDmg').textContent = `${Math.round(r.dmg[0]/10)} / ${Math.round(r.dmg[1]/10)}`;
   $('#result').hidden = film.wasDemo; $('#hud').hidden = true; $('#thumbs').hidden = true;
   cut(new THREE.Vector3(w.homeX + w.facing*2.6, 1.6, 2.6*fitK()), new THREE.Vector3(w.homeX, 1.2, 0)); orbitCenter.set(w.homeX, 1.15, 0); orbit = true;
-  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}`);
-  sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0 };
+  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored (busy/no energy) ${sentMoves.ignored}, view ${view}, ring ${ar.on ? ar.kind + ' ' + fmtSize(ar.ringW) : 'screen'}`);
+  sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
 }
 function filmTick(dt){   // dt is already slowed for the replays
   if (film.phase === 'replay'){
@@ -1058,7 +1180,8 @@ function runSound(){
 }
 
 /* ---------- buttons ---------- */
-$('#fightBtn').onclick = () => startFight();
+$('#fightBtn').onclick = () => { if (ar.want && AND) { S('r_click', .4); openArPlacement(); } else startFight(); };
+$('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'ringside' : 'eyes'); };
 $('#howBtn').onclick = () => { S('r_click', .3); openTutorial(); };
 $('#labBtn').onclick = () => { S('r_click', .3); openLab(); };
 $('#labClose').onclick = () => { S('r_click', .3); closeLab(); };
@@ -1070,6 +1193,85 @@ $('#quitBtn').onclick = () => { S('r_click', .3); diary('FIGHT quit from pause')
 $('#homeBtn').onclick = () => { S('r_click', .3); goHome(); };
 $('#againBtn').onclick = () => startFight();
 
+/* ---------- the two fight views ---------- */
+let view = store.get('view', 'ringside');           // ringside (floating camera) | eyes (your robot's eyes)
+const dir = { phi:0, dist:4.4, height:1.6, heat:0, pos:new THREE.Vector3(), look:new THREE.Vector3(0,1.2,0), ready:false };
+function setView(v){ view = v; store.set('view', v); $('#viewBtn').textContent = v === 'eyes' ? "View: Fighter's eyes" : 'View: Ringside';
+  A.j.head.visible = v !== 'eyes' || mode !== 'fight'; camera.fov = v === 'eyes' && mode === 'fight' ? 64 : 36; camera.updateProjectionMatrix(); dir.ready = false; diary(`VIEW ${v}`); }
+/* Ringside: always side-on to the line between the fighters (the angle where punches read best), drifting around it;
+   when a haymaker winds up it swings behind the puncher's shoulder and comes closer; a landed punch pushes it in a little */
+function ringsideCam(dt){
+  const a = A.j.root.position, b = Bot.j.root.position;
+  const mid = v3.addVectors(a, b).multiplyScalar(.5);
+  const ux = b.x - a.x, uz = b.z - a.z, ul = Math.hypot(ux, uz) || 1, u = [ux/ul, uz/ul], n = [-u[1], u[0]];
+  if (n[1] < 0){ n[0] = -n[0]; n[1] = -n[1]; }       // stay on the same side of the ring (never jump across the line)
+  const p = lastPkt && mode === 'fight' ? lastPkt.f : null;
+  let lean = 0;
+  if (p){ for (let i=0;i<2;i++){ const st = p[i][2]; if (st === ST.WINDUP && p[i][6]){ lean = i ? 1 : -1; dir.heat = Math.min(1, dir.heat + dt*2.5); } } }
+  dir.heat = Math.max(0, dir.heat - dt*.6);
+  const target = .42*Math.sin(wall*.13) + .18*Math.sin(wall*.31 + 2) + lean*.55;
+  dir.phi += (target - dir.phi)*(1 - Math.exp(-dt*1.6));
+  const want = (4.3 - 1.2*dir.heat)*fitK(), h = 1.55 + .25*Math.sin(wall*.09) - .2*dir.heat;
+  const cx = n[0]*Math.cos(dir.phi) + u[0]*Math.sin(dir.phi), cz = n[1]*Math.cos(dir.phi) + u[1]*Math.sin(dir.phi);
+  const goal = _hf.set(mid.x + cx*want, h, mid.z + cz*want);
+  if (!dir.ready){ dir.pos.copy(goal); dir.look.set(mid.x, 1.2, mid.z); dir.ready = true; }
+  dir.pos.lerp(goal, 1 - Math.exp(-dt*2.2)); dir.look.lerp(v3.set(mid.x, 1.2, mid.z), 1 - Math.exp(-dt*4));
+  camera.position.copy(dir.pos); look.copy(dir.look);
+}
+function eyesCam(){
+  A.j.head.getWorldPosition(v3); const f = A.fwd(_hf);
+  camera.position.set(v3.x - f.x*.06, v3.y + .16, v3.z - f.z*.06);
+  Bot.j.head.getWorldPosition(look); look.y += .02;
+}
+function hurtFlash(){ if (CALM) return; const h = $('#hurt'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on'))); }
+
+/* ---------- AR: the ring on a real table (Google AR on the 8T, camera-lite on the POCO) ---------- */
+const ar = { want:store.get('ring', 'screen') === 'camera', on:false, kind:null, placed:false, view:null, proj:null, ringW:store.get('ringW', .45), opaque:false, lastCam:0 };
+const _vm = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _sm = new THREE.Matrix4(), _tm = new THREE.Matrix4();
+const fmtSize = w => w < 1 ? `${Math.round(w*100)} cm` : `${w.toFixed(w < 10 ? 1 : 0)} m`;
+function arLive(){ return ar.on && ar.placed && !ar.opaque; }
+function arLook(on){   // the arena vs the see-through picture over the camera
+  scene.background = on ? null : arenaBg; scene.fog = on ? null : arenaFog; floor.visible = !on; shadowCatcher.visible = on;
+  renderer.setClearColor(0x000000, on ? 0 : 1);
+}
+function openArPlacement(){
+  if (!AND){ return; }
+  $('#home').hidden = true; mode = 'arplace'; orbit = false; camera.clearViewOffset();
+  ar.on = true; ar.placed = false; ar.view = null; ar.opaque = false; arLook(true);
+  $('#arHint').hidden = false; $('#arBar').hidden = false; $('#arFight').disabled = true; $('#arSize').textContent = fmtSize(ar.ringW);
+  $('#arHint').textContent = 'Starting the camera…';
+  ROBOTS.forEach(r => r.reset());
+  AND.arStart();
+}
+function closeAr(){ if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
+Object.assign(window.R, {
+  arState(kind, note){ ar.kind = kind;
+    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). The ring stays on the screen.`; setTimeout(() => { closeAr(); goHome(); }, 2200); return; }
+    $('#arHint').textContent = kind === 'arcore' ? 'Point the phone at a table or the floor, move it a little, then tap where the ring goes'
+      : 'Point the phone at the table top in front of you, then tap where the ring goes (this phone keeps the ring in place as it turns, not as it moves)';
+    diary(`AR mode ${kind}${note ? ' ('+note+')' : ''}, ring ${fmtSize(ar.ringW)}`); },
+  arPlaced(ok, missed){ ar.placed = ok; $('#arFight').disabled = !ok;
+    if (mode === 'arplace') $('#arHint').textContent = ok ? 'Ring placed. Make it bigger or smaller, then Fight!' : missed ? "Can't see a table there yet. Move the phone slowly over it, then tap again." : 'Tap where the ring goes';
+    if (ok) diary(`AR ring placed (${ar.kind}), ${fmtSize(ar.ringW)}`); },
+  arCam(v, p){ ar.lastCam = performance.now(); if (!v){ ar.view = null; return; } ar.view = v; ar.proj = p; },
+});
+function applyArCamera(){
+  // the page's units are ring units x 4.5; the camera arrives in metres, from the ring's own corner of the world
+  const s = RING / ar.ringW;
+  _vm.fromArray(ar.view); _vm.elements[12] *= s; _vm.elements[13] *= s; _vm.elements[14] *= s;
+  _vm.multiply(_tm.makeTranslation(0, .3, 0));                   // the ring stands on the table (its base is 0.3 below the mat)
+  _pm.fromArray(ar.proj).multiply(_sm.makeScale(1/s, 1/s, 1/s));
+  camera.matrixAutoUpdate = false; camera.matrixWorldAutoUpdate = false; camera.matrixWorld.copy(_vm).invert(); camera.matrix.copy(camera.matrixWorld);
+  camera.matrixWorldNeedsUpdate = false; camera.matrixWorldInverse.copy(_vm);
+  camera.projectionMatrix.copy(_pm); camera.projectionMatrixInverse.copy(_pm).invert();
+}
+function plainCamera(){ if (!camera.matrixAutoUpdate){ camera.matrixAutoUpdate = true; camera.matrixWorldAutoUpdate = true; camera.updateProjectionMatrix(); } }
+$('#arSmaller').onclick = () => { S('r_click', .3); ar.ringW = Math.max(.25, +(ar.ringW/1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); };
+$('#arBigger').onclick = () => { S('r_click', .3); ar.ringW = Math.min(60, +(ar.ringW*1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); };
+$('#arMove').onclick = () => { S('r_click', .3); if (AND) AND.arClear(); };
+$('#arBack').onclick = () => { S('r_click', .3); closeAr(); goHome(); };
+$('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight(); };
+
 /* ---------- loop ---------- */
 const orbitCenter = new THREE.Vector3(0,1.1,0);
 const clock = new THREE.Clock(); let wall = 0, fpsT = 0, fpsN = 0, slowRuns = 0;
@@ -1078,22 +1280,38 @@ function frame(){
   if (mode === 'film' && film.phase === 'freeze'){ film.freeze -= dt; if (film.freeze <= 0){ timeScale = 1; film.r.lh ? startReplay(1) : startFall(); } }
   const sdt = dt*timeScale;
   if (ent && mode === 'entrance'){ ent.tau += dt; while (ent && ent.i < ent.cues.length && ent.tau >= ent.cues[ent.i][0]) ent.cues[ent.i++][1](); }
+  let fwT = wall;
   if ((mode === 'fight' || mode === 'demo') && lastPkt && $('#pause').hidden){
     const tick = lastPkt.t + Math.min(6, (performance.now() - lastWall)/1000*60);
-    driveFrom(lastPkt, tick);
+    driveFrom(lastPkt, tick); fwT = tick/60;
     if (lastPkt.ph >= 1 && Math.random() < dt*5) ROBOTS.forEach(r => { r.j.head.getWorldPosition(v3); v3.y += .1; puff(v3, 1.6); });
-  }
+  } else if (mode === 'film') fwT = film.tick/60;
   if (mode === 'film') filmTick(sdt);
+  footwork(fwT);
   ROBOTS.forEach(r => r.update(sdt, wall));
+  // what pushes the ropes: heads, bodies and fists
+  ropeSpheres.length = 0;
+  for (const r of ROBOTS){ r.j.head.getWorldPosition(v3); ropeSpheres.push({ c:v3.clone().setY(v3.y+.13), r:.2 }, { c:v3.clone().setY(v3.y-.3), r:.33 });
+    r.j.hips.getWorldPosition(v3); ropeSpheres.push({ c:v3.clone(), r:.26 }); r.j.fiL.getWorldPosition(v3); ropeSpheres.push({ c:v3.clone(), r:.11 }); r.j.fiR.getWorldPosition(v3); ropeSpheres.push({ c:v3.clone(), r:.11 }); }
+  updateRopes(sdt || dt*.05);
   updateSparks(sdt || dt*.05); updateFlashes(Math.max(sdt, dt*.15)); updateSmoke(sdt || dt*.1); updateParty(dt, wall); updatePops(dt); speedTick(dt);
 
-  if (camAnim){ camAnim.t += dt/camAnim.dur; const e = ease(camAnim.t); camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); look.lerpVectors(camAnim.l0, camAnim.l1, e); if (camAnim.t >= 1) camAnim = null; }
-  else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.6 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(-.9, 1.05, 0) : orbitCenter;
-    camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.45 : 1.6, Math.cos(a)*R0); look.copy(c); }
-  else if (mode === 'fight' || mode === 'demo'){ camera.position.x += (Math.sin(wall*.3)*.15 - .3 - camera.position.x)*dt; }
-  camera.lookAt(look);
-  shakeAmp *= Math.exp(-dt*7); shakeV.set((Math.random()-.5),(Math.random()-.5),(Math.random()-.5)).multiplyScalar(shakeAmp);
-  camera.position.add(shakeV); renderer.render(scene, camera); camera.position.sub(shakeV);
+  const useAr = arLive() && ar.view;
+  if (ar.on && ar.placed && !ar.opaque) $('#arLost').hidden = !!ar.view || mode === 'arplace';
+  if (useAr){ applyArCamera(); camAnim = null; }
+  else {
+    plainCamera();
+    if (mode === 'home'){ camera.setViewOffset(innerWidth, innerHeight, innerWidth*.2, 0, innerWidth, innerHeight); } else camera.clearViewOffset();
+    if (camAnim){ camAnim.t += dt/camAnim.dur; const e = ease(camAnim.t); camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); look.lerpVectors(camAnim.l0, camAnim.l1, e); if (camAnim.t >= 1) camAnim = null; }
+    else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.0 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(0, 1.05, 0) : orbitCenter;
+      camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.5 : 1.6, c.z + Math.cos(a)*R0); look.copy(c); }
+    else if (mode === 'fight' || mode === 'demo'){ if (view === 'eyes' && mode === 'fight') eyesCam(); else ringsideCam(dt); }
+    camera.lookAt(look);
+  }
+  shakeAmp *= Math.exp(-dt*7);
+  if (useAr){ renderer.render(scene, camera); }
+  else { shakeV.set((Math.random()-.5),(Math.random()-.5),(Math.random()-.5)).multiplyScalar(shakeAmp*(view === 'eyes' && mode === 'fight' ? .5 : 1));
+    camera.position.add(shakeV); camera.updateMatrixWorld(); renderer.render(scene, camera); camera.position.sub(shakeV); }
   // watchdog: if a fight keeps dropping under 32 frames a second, switch to the light picture once
   if (mode === 'fight' && quality === 'high'){ fpsT += dt; fpsN++; if (fpsT >= 4){ if (fpsN/fpsT < 32 && ++slowRuns >= 2) setQuality('low', `watchdog ${(fpsN/fpsT).toFixed(0)} fps`); fpsT = 0; fpsN = 0; } }
   requestAnimationFrame(frame);

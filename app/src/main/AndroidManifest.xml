@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No camera yet (founder, Nov 18: ring on the screen first). Vibrate = a buzz when a punch lands. -->
+<!-- Camera only for the ring on the real table (AR); the picture never leaves the phone and is never saved. Vibrate = a buzz when a punch lands. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -9,6 +11,8 @@
         android:label="Rumble"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <!-- Google AR is optional: the 8T pins the ring to the real table; phones without it (POCO) use camera-lite -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <!-- the whole game is one 3D page; exported so CC can test over adb -->
         <activity android:name=".GameActivity" android:exported="true" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:launchMode="singleTask">
