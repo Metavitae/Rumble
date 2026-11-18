@@ -28,8 +28,8 @@ import kotlin.math.sqrt
  */
 class ArRing(
     private val a: Activity,
-    /** view (16, ring space in metres) + projection (16), or null while the ring is not in sight / not placed */
-    private val onCam: (FloatArray?, FloatArray?) -> Unit,
+    /** view (16, ring space in metres) + projection (16) + preview (not set yet: where it would go), or null while not in sight */
+    private val onCam: (FloatArray?, FloatArray?, Boolean) -> Unit,
     private val onPinned: (pinned: Boolean, missed: Boolean) -> Unit,
 ) : GLSurfaceView.Renderer {
     companion object {
@@ -99,26 +99,49 @@ class ArRing(
             if (frame.timestamp != 0L) drawCamera()
             val cam = frame.camera
             if (clearAsked) { clearAsked = false; anchor?.detach(); anchor = null; onPinned(false, false) }
-            tap?.let { t ->
+            // before the ring is set, it follows the middle of the screen (what you see is where it goes); a tap sets it there
+            var preview: HitResult? = null
+            if (anchor == null && cam.trackingState == TrackingState.TRACKING) preview = planeHit(frame, w / 2f, h * 0.6f)
+            tap?.let { _ ->
                 tap = null
-                if (cam.trackingState == TrackingState.TRACKING) {
-                    val hit = planeHit(frame, t[0], t[1]) ?: frame.hitTestInstantPlacement(t[0], t[1], 0.8f).firstOrNull()
-                    if (pin(hit, cam)) onPinned(true, false) else onPinned(anchor != null, true)
-                } else onPinned(anchor != null, true)
+                if (anchor == null && cam.trackingState == TrackingState.TRACKING) {
+                    val hit = preview ?: frame.hitTestInstantPlacement(w / 2f, h * 0.6f, 0.8f).firstOrNull()
+                    if (pin(hit, cam)) onPinned(true, false) else onPinned(false, true)
+                }
+            }
+            if (anchor == null) {
+                val pv = preview
+                if (pv == null || cam.trackingState != TrackingState.TRACKING) { onCam(null, null, true); return }
+                face(pv.hitPose.tx(), pv.hitPose.tz(), cam)
+                cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(proj, 0, 0.03f, 100f)
+                ringModel(pv.hitPose.tx(), pv.hitPose.ty(), pv.hitPose.tz())
+                Matrix.multiplyMM(vm, 0, viewM, 0, model, 0)
+                onCam(vm.copyOf(), proj.copyOf(), true); return
             }
             anchor?.let { if (it.trackingState == TrackingState.STOPPED) { it.detach(); anchor = null; onPinned(false, false) } }
             val an = anchor
-            if (cam.trackingState != TrackingState.TRACKING || an == null || an.trackingState != TrackingState.TRACKING) { onCam(null, null); return }
+            if (cam.trackingState != TrackingState.TRACKING || an == null || an.trackingState != TrackingState.TRACKING) { onCam(null, null, false); return }
             cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(proj, 0, 0.03f, 100f)
             // the ring's own space: x across (robots), y up, z toward where the phone was when it was placed
             val p = an.pose
-            model[0] = right[0]; model[1] = 0f; model[2] = right[2]; model[3] = 0f
-            model[4] = 0f; model[5] = 1f; model[6] = 0f; model[7] = 0f
-            model[8] = -fwd[0]; model[9] = 0f; model[10] = -fwd[2]; model[11] = 0f
-            model[12] = p.tx(); model[13] = p.ty(); model[14] = p.tz(); model[15] = 1f
+            ringModel(p.tx(), p.ty(), p.tz())
             Matrix.multiplyMM(vm, 0, viewM, 0, model, 0)
-            onCam(vm.copyOf(), proj.copyOf())
-        } catch (e: Exception) { onCam(null, null) }
+            onCam(vm.copyOf(), proj.copyOf(), false)
+        } catch (e: Exception) { onCam(null, null, false) }
+    }
+    private fun ringModel(x: Float, y: Float, z: Float) {
+        model[0] = right[0]; model[1] = 0f; model[2] = right[2]; model[3] = 0f
+        model[4] = 0f; model[5] = 1f; model[6] = 0f; model[7] = 0f
+        model[8] = -fwd[0]; model[9] = 0f; model[10] = -fwd[2]; model[11] = 0f
+        model[12] = x; model[13] = y; model[14] = z; model[15] = 1f
+    }
+    /** the ring's x axis across the phone's view, z toward the phone */
+    private fun face(px: Float, pz: Float, cam: com.google.ar.core.Camera) {
+        val c = cam.pose
+        var fx = px - c.tx(); var fz = pz - c.tz()
+        val l = sqrt(fx * fx + fz * fz).coerceAtLeast(1e-4f); fx /= l; fz /= l
+        fwd[0] = fx; fwd[1] = 0f; fwd[2] = fz
+        right[0] = -fz; right[1] = 0f; right[2] = fx
     }
 
     private fun planeHit(frame: com.google.ar.core.Frame, x: Float, y: Float): HitResult? = frame.hitTest(x, y).firstOrNull { r ->
@@ -128,11 +151,7 @@ class ArRing(
     private fun pin(hit: HitResult?, cam: com.google.ar.core.Camera): Boolean {
         val made = hit?.let { runCatching { it.createAnchor() }.getOrNull() } ?: return false
         anchor?.detach(); anchor = made
-        val p = made.pose; val c = cam.pose
-        var fx = p.tx() - c.tx(); var fz = p.tz() - c.tz()
-        val l = sqrt(fx * fx + fz * fz).coerceAtLeast(1e-4f); fx /= l; fz /= l
-        fwd[0] = fx; fwd[1] = 0f; fwd[2] = fz
-        right[0] = -fz; right[1] = 0f; right[2] = fx
+        face(made.pose.tx(), made.pose.tz(), cam)
         return true
     }
     private fun drawCamera() {

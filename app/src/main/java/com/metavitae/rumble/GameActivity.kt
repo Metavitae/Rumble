@@ -72,6 +72,7 @@ class GameActivity : ComponentActivity() {
         setContentView(root)
         // draw into the camera-hole side too (the 8T showed a black strip there)
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         immersive()
         val calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val go = intent.getStringExtra("go") ?: ""
@@ -105,13 +106,13 @@ class GameActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ AR: Google AR (8T) or camera-lite (POCO)
     private fun hasCam() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    private fun arCam(v: FloatArray?, p: FloatArray?) {
-        if (v == null || p == null) { js("R.arCam(null)"); return }
+    private fun arCam(v: FloatArray?, p: FloatArray?, preview: Boolean) {
+        if (v == null || p == null) { js("R.arCam(null,null,$preview)"); return }
         val sb = StringBuilder(420).append("R.arCam([")
         for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, v[i])) }
         sb.append("],[")
         for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, p[i])) }
-        js(sb.append("])").toString())
+        js(sb.append("],$preview)").toString())
     }
     private fun startAr() {
         if (!arWanted) return
@@ -123,12 +124,12 @@ class GameActivity : ComponentActivity() {
         if (st.isTransient && tries < 15) { web.postDelayed({ decideAr(tries + 1) }, 200); return }
         web.setBackgroundColor(Color.TRANSPARENT)
         if (st == ArCoreApk.Availability.SUPPORTED_INSTALLED) {
-            val a = ArRing(this, { v, p -> arCam(v, p) }, { ok, missed -> js("R.arPlaced($ok,$missed)") })
+            val a = ArRing(this, { v, p, pre -> arCam(v, p, pre) }, { ok, missed -> js("R.arPlaced($ok,$missed)") })
             root.addView(a.view, 0, FrameLayout.LayoutParams(-1, -1))
             if (a.resume()) { ar = a; Diary.write(this, "AR start: Google AR"); js("R.arState('arcore','')"); return }
             Diary.write(this, "AR: Google AR could not start (${a.failed}), camera-lite instead"); root.removeView(a.view); a.close()
         }
-        val l = LiteAr(this, { @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation }, { web.width to web.height }, { v, p -> arCam(v, p) })
+        val l = LiteAr(this, { @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation }, { web.width to web.height }, { v, p, pre -> arCam(v, p, pre) })
         l.onPinned = { ok -> js("R.arPlaced($ok,false)") }
         lite = l
         val pv = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }

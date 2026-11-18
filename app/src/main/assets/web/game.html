@@ -24,6 +24,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--night);color:var(--ink);font-family:var(--body);-webkit-user-select:none;user-select:none;touch-action:none}
 #stage{position:fixed;inset:0}
+/* AR: the page itself must be see-through, or it covers the camera picture behind it */
+html.ar,html.ar body{background:transparent!important}
 #stage canvas{display:block;width:100%;height:100%}
 .pad{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
 button{font:inherit;color:inherit}
@@ -56,7 +58,7 @@ button{font:inherit;color:inherit}
 .row > span{font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .panel .fight{display:flex;justify-content:center;margin-top:2px}
-.foot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;max-width:340px}
 .foot .btn{font-size:13px;padding:6px 10px;min-height:32px}
 @media (max-height:380px){.panel{gap:6px;padding:9px 12px}.btn.big{font-size:22px;padding:7px 22px}.chip{min-height:30px;padding:4px 8px}.sw{width:26px;height:26px}}
 
@@ -173,22 +175,21 @@ body.film .hud,body.film .thumbs{opacity:0}
 
 <!-- Home -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.1</div></div>
+  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.3</div>
+    <div class="foot"><button class="btn ghost" id="howBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div></div>
   <div class="panel">
     <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
     <div class="row"><span>Paint</span><div class="opts" id="optPaint"></div></div>
     <div class="row"><span>Country</span><div class="opts" id="optCountry"></div></div>
     <div class="row"><span>Opponent</span><div class="opts" id="optLevel"></div></div>
-    <div class="row"><span>Ring</span><div class="opts" id="optRing"></div></div>
     <div class="fight"><button class="btn gold big" id="fightBtn">Fight!</button></div>
-    <div class="foot"><button class="btn ghost" id="howBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
   </div>
 </div>
 
 <!-- Fight HUD -->
 <div class="hud pad" id="hud" hidden>
   <div class="card"><img class="flag" alt="" id="flagA"><div class="who"><b id="nameA">You</b><span id="metaA"></span></div><div class="hp" id="hpWrapA"><i id="hpA"></i></div><div class="en"><i id="enA"></i></div></div>
-  <div><div class="clock" id="clock"><b id="clockNum">90</b><span id="clockLbl">Overheat in</span></div><button class="btn" id="pauseBtn">Pause</button><button class="btn" id="viewBtn">View: Ringside</button></div>
+  <div><div class="clock" id="clock"><b id="clockNum">90</b><span id="clockLbl">Overheat in</span></div><button class="btn" id="pauseBtn">Pause</button><button class="btn" id="viewBtn">View: Free</button></div>
   <div class="card right"><img class="flag" alt="" id="flagB"><div class="who"><b id="nameB">Computer</b><span id="metaB"></span></div><div class="hp" id="hpWrapB"><i id="hpB"></i></div><div class="en"><i id="enB"></i></div></div>
 </div>
 <div class="thumbs pad" id="thumbs" hidden><div class="zone">Left fist</div><div id="hint">Tap = jab · hold, let go = haymaker · flick up = head · two thumbs = guard · swipe = lean</div><div class="zone">Right fist</div></div>
@@ -254,7 +255,7 @@ const CALM = Q.get('calm') === '1' || matchMedia('(prefers-reduced-motion: reduc
 /* test door for the laptop only (?mock=1): a tiny stand-in for the Java fight so the page can be checked without a phone */
 if (!window.Rumble && Q.get('mock') === '1') window.Rumble = (() => { let t = 0, iv = null, f = null, evs = [], hp = [1000,1000], timer = [0,0], st = [0,0];
   const pkt = () => ({ t, ph: t >= 5400 ? 1 : 0, f:[0,1].map(i => [hp[i], 800, st[i], timer[i], i ? 1 : 0, 1, t % 240 < 120 ? 1 : 0, 0, 0, -1000]), e: evs.splice(0) });
-  return { sound:() => true, setSound(){}, sfx(){}, note(){}, buzz(){}, diary:l => console.log('DIARY', l), ready(){}, exit(){}, opening(){}, pause(){}, cmd:c => console.log('CMD', c),
+  return { arStart(){ setTimeout(() => window.R.arState('none', 'laptop test'), 200); }, arStop(){}, arTap(){}, arClear(){}, sound:() => true, setSound(){}, sfx(){}, note(){}, buzz(){}, diary:l => console.log('DIARY', l), ready(){}, exit(){}, opening(){}, pause(){}, cmd:c => console.log('CMD', c),
     start(){ t = 0; hp = [1000,1000]; st = [0,0]; timer = [0,0]; clearInterval(iv); }, stop(){ clearInterval(iv); },
     go(){ clearInterval(iv); iv = setInterval(() => { for (let k = 0; k < 2; k++){ t++; const a = Math.floor(t/40) % 2, ph = t % 40;
         for (let i = 0; i < 2; i++){ if (i === a && ph < 30){ st[i] = ph < 24 ? 1 : 2; timer[i] = ph < 24 ? ph : ph - 24; } else { st[i] = 0; timer[i] = 0; } }
@@ -639,7 +640,8 @@ class Robot {
     const p = this.cur, j = this.j;
     const drop = Math.max(legDrop(p.thLx,p.thLz,p.knLx), legDrop(p.thRx,p.thRz,p.knRx));
     j.root.rotation.y = this.yaw;
-    j.root.position.set(this.pos.x + Math.sin(this.yaw)*p.rootZ, 0, this.pos.z + Math.cos(this.yaw)*p.rootZ);
+    const fwdGo = p.rootZ + (this.rag ? this.rag.slide*ease(this.rag.theta/(Math.PI/2)) : 0);
+    j.root.position.set(this.pos.x + Math.sin(this.yaw)*fwdGo, 0, this.pos.z + Math.cos(this.yaw)*fwdGo);
     j.torso.rotation.set(p.torsoX, p.torsoY, p.torsoZ);
     j.head.rotation.set(p.headX, p.headY, 0);
     j.shL.rotation.set(p.shLx, 0, p.shLz); j.shR.rotation.set(p.shRx, 0, p.shRz);
@@ -668,13 +670,14 @@ class Robot {
     }
     if (this.rag){
       const r = this.rag; j.pivot.rotation.set(-r.theta, 0, r.roll*r.theta/(Math.PI/2));
-      j.root.position.y = 0; j.root.updateMatrixWorld(true); box.setFromObject(j.root);
+      j.root.updateMatrixWorld(true); box.setFromObject(j.root);
       if (box.min.y < .005) j.root.position.y = .005 - box.min.y;
     }
   }
   startRag(omega, onLand){
     this.action = null; this.drive = null; this.eyeTarget = 0;
-    const r = this.rag = { theta:.03, om:omega, landed:false, bounces:0, roll:(rnd()-.5)*.35, v:{}, rest:0, onLand };
+    const back = -(this.pos.x*Math.sin(this.yaw) + this.pos.z*Math.cos(this.yaw));   // how far behind the middle it stands
+    const r = this.rag = { theta:.03, om:omega, landed:false, bounces:0, roll:(rnd()-.5)*.35, v:{}, rest:0, onLand, slide: Math.max(0, back + 2.3 - 2.05) };
     for (const k of KEYS) r.v[k] = 0;
     Object.assign(r.v, { headX:-7, torsoX:-3, shLx:-5, shRx:-4, shLz:4, shRz:-4 });
     r.T = { ...this.cur, shLx:-2.5, shLz:.75, elLx:-.5, shRx:-2.3, shRz:-.85, elRx:-.7, headX:-.7, headY:.2, torsoX:-.25, torsoY:0, torsoZ:0, thLx:-.32, knLx:.6, thRx:-.12, knRx:.38, rootZ:this.cur.rootZ };
@@ -896,7 +899,6 @@ function buildHome(){
     b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
   mk($('#optCountry'), CODES, c => c === choice.country, c => { choice.country = c; store.set('country', c); A.setCountry(c); }, (b,c) => b.innerHTML = `<img alt="" src="${flagURL[c]}">${c}`);
   mk($('#optLevel'), LEVELS, (l,i) => i === choice.level, (l,i) => { choice.level = i; store.set('level', i); }, (b,l) => b.textContent = l);
-  mk($('#optRing'), ['screen','camera'], r => (r === 'camera') === ar.want, r => { ar.want = r === 'camera'; store.set('ring', r); }, (b,r) => b.textContent = r === 'camera' ? 'On a table (camera)' : 'On the screen');
   $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
 }
 function goHome(){
@@ -984,7 +986,7 @@ function readTouch(kind, t){  // what this touch became (for the fight, or for t
 addEventListener('pointerdown', e => {
   if (e.target.closest && e.target.closest('button')) return;
   if (mode === 'entrance'){ toBell(); return; }
-  if (mode === 'arplace'){ if (AND) AND.arTap(e.clientX*devicePixelRatio, e.clientY*devicePixelRatio); return; }
+  if (mode === 'arplace'){ if (AND && !ar.placed && ar.view) AND.arTap(e.clientX*devicePixelRatio, e.clientY*devicePixelRatio); return; }
   if (mode !== 'fight' && !padOpen) return;
   const t = { id:e.pointerId, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t0:performance.now(), hand: e.clientX < innerWidth/2 ? 0 : 1, kind:null, head:false };
   // a second thumb while the first is still deciding = guard (both thumbs down)
@@ -1069,7 +1071,7 @@ function startWin(){
   $('#stTime').textContent = `${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; $('#stHits').textContent = `${r.hits[0]} / ${r.hits[1]}`; $('#stDmg').textContent = `${Math.round(r.dmg[0]/10)} / ${Math.round(r.dmg[1]/10)}`;
   $('#result').hidden = film.wasDemo; $('#hud').hidden = true; $('#thumbs').hidden = true;
   cut(new THREE.Vector3(w.homeX + w.facing*2.6, 1.6, 2.6*fitK()), new THREE.Vector3(w.homeX, 1.2, 0)); orbitCenter.set(w.homeX, 1.15, 0); orbit = true;
-  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored (busy/no energy) ${sentMoves.ignored}, view ${view}, ring ${ar.on ? ar.kind + ' ' + fmtSize(ar.ringW) : 'screen'}`);
+  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored (busy/no energy) ${sentMoves.ignored}, view ${view}, ring ${ar.on ? ar.kind + ' ' + fmtSize(ar.ringW) : 'screen (no camera)'}`);
   sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
 }
 function filmTick(dt){   // dt is already slowed for the replays
@@ -1180,8 +1182,8 @@ function runSound(){
 }
 
 /* ---------- buttons ---------- */
-$('#fightBtn').onclick = () => { if (ar.want && AND) { S('r_click', .4); openArPlacement(); } else startFight(); };
-$('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'ringside' : 'eyes'); };
+$('#fightBtn').onclick = () => { if (AND) { S('r_click', .4); openArPlacement(); } else startFight(); };
+$('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'free' : 'eyes'); };
 $('#howBtn').onclick = () => { S('r_click', .3); openTutorial(); };
 $('#labBtn').onclick = () => { S('r_click', .3); openLab(); };
 $('#labClose').onclick = () => { S('r_click', .3); closeLab(); };
@@ -1194,13 +1196,18 @@ $('#homeBtn').onclick = () => { S('r_click', .3); goHome(); };
 $('#againBtn').onclick = () => startFight();
 
 /* ---------- the two fight views ---------- */
-let view = store.get('view', 'ringside');           // ringside (floating camera) | eyes (your robot's eyes)
+/* views (founder, Nov 18): FREE = you move around the ring set on a surface (the phone is the camera); FIRST PERSON = your robot's eyes.
+   The edited camera (castCam) is kept only for casting to TVs (Nightlife) and for a phone without a camera. */
+let view = store.get('view2', 'free');
 const dir = { phi:0, dist:4.4, height:1.6, heat:0, pos:new THREE.Vector3(), look:new THREE.Vector3(0,1.2,0), ready:false };
-function setView(v){ view = v; store.set('view', v); $('#viewBtn').textContent = v === 'eyes' ? "View: Fighter's eyes" : 'View: Ringside';
-  A.j.head.visible = v !== 'eyes' || mode !== 'fight'; camera.fov = v === 'eyes' && mode === 'fight' ? 64 : 36; camera.updateProjectionMatrix(); dir.ready = false; diary(`VIEW ${v}`); }
+function setView(v){ view = v; store.set('view2', v); $('#viewBtn').textContent = v === 'eyes' ? 'View: First person' : 'View: Free';
+  const fp = v === 'eyes' && mode === 'fight';
+  A.j.head.visible = !fp;
+  if (ar.on){ ar.opaque = fp; arLook(!fp); }          // first person draws the arena around you; free is the real table
+  plainCamera(); camera.fov = fp ? 64 : 36; camera.updateProjectionMatrix(); dir.ready = false; diary(`VIEW ${v}`); }
 /* Ringside: always side-on to the line between the fighters (the angle where punches read best), drifting around it;
    when a haymaker winds up it swings behind the puncher's shoulder and comes closer; a landed punch pushes it in a little */
-function ringsideCam(dt){
+function castCam(dt){
   const a = A.j.root.position, b = Bot.j.root.position;
   const mid = v3.addVectors(a, b).multiplyScalar(.5);
   const ux = b.x - a.x, uz = b.z - a.z, ul = Math.hypot(ux, uz) || 1, u = [ux/ul, uz/ul], n = [-u[1], u[0]];
@@ -1226,13 +1233,14 @@ function eyesCam(){
 function hurtFlash(){ if (CALM) return; const h = $('#hurt'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on'))); }
 
 /* ---------- AR: the ring on a real table (Google AR on the 8T, camera-lite on the POCO) ---------- */
-const ar = { want:store.get('ring', 'screen') === 'camera', on:false, kind:null, placed:false, view:null, proj:null, ringW:store.get('ringW', .45), opaque:false, lastCam:0 };
+const ar = { on:false, kind:null, placed:false, view:null, proj:null, ringW:store.get('ringW', .45), opaque:false, lastCam:0 };
 const _vm = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _sm = new THREE.Matrix4(), _tm = new THREE.Matrix4();
 const fmtSize = w => w < 1 ? `${Math.round(w*100)} cm` : `${w.toFixed(w < 10 ? 1 : 0)} m`;
-function arLive(){ return ar.on && ar.placed && !ar.opaque; }
+function arLive(){ return ar.on && (ar.placed || ar.preview) && !ar.opaque; }
 function arLook(on){   // the arena vs the see-through picture over the camera
   scene.background = on ? null : arenaBg; scene.fog = on ? null : arenaFog; floor.visible = !on; shadowCatcher.visible = on;
   renderer.setClearColor(0x000000, on ? 0 : 1);
+  document.documentElement.classList.toggle('ar', on);
 }
 function openArPlacement(){
   if (!AND){ return; }
@@ -1246,14 +1254,16 @@ function openArPlacement(){
 function closeAr(){ if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
 Object.assign(window.R, {
   arState(kind, note){ ar.kind = kind;
-    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). The ring stays on the screen.`; setTimeout(() => { closeAr(); goHome(); }, 2200); return; }
+    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); startFight(); }, 1800); return; }
     $('#arHint').textContent = kind === 'arcore' ? 'Point the phone at a table or the floor, move it a little, then tap where the ring goes'
-      : 'Point the phone at the table top in front of you, then tap where the ring goes (this phone keeps the ring in place as it turns, not as it moves)';
+      : 'Aim at the table top in front of you: the ring follows, then tap (this phone keeps the ring in place as it turns, not as it moves)';
     diary(`AR mode ${kind}${note ? ' ('+note+')' : ''}, ring ${fmtSize(ar.ringW)}`); },
   arPlaced(ok, missed){ ar.placed = ok; $('#arFight').disabled = !ok;
-    if (mode === 'arplace') $('#arHint').textContent = ok ? 'Ring placed. Make it bigger or smaller, then Fight!' : missed ? "Can't see a table there yet. Move the phone slowly over it, then tap again." : 'Tap where the ring goes';
+    if (mode === 'arplace') $('#arHint').textContent = ok ? 'Ring set. Make it bigger or smaller, then Fight! (Move ring to set it again)' : missed ? "Can't see a table there yet. Move the phone slowly over it." : 'Aim at the table: the ring follows, then tap';
     if (ok) diary(`AR ring placed (${ar.kind}), ${fmtSize(ar.ringW)}`); },
-  arCam(v, p){ ar.lastCam = performance.now(); if (!v){ ar.view = null; return; } ar.view = v; ar.proj = p; },
+  arCam(v, p, preview){ ar.lastCam = performance.now(); ar.preview = !!preview;
+    if (mode === 'arplace' && !ar.placed) $('#arHint').textContent = v ? 'This is where the ring goes. Tap anywhere to set it' : 'Move the phone slowly over the table or the floor until the ring shows up';
+    if (!v){ ar.view = null; return; } ar.view = v; ar.proj = p; },
 });
 function applyArCamera(){
   // the page's units are ring units x 4.5; the camera arrives in metres, from the ring's own corner of the world
@@ -1297,7 +1307,7 @@ function frame(){
   updateSparks(sdt || dt*.05); updateFlashes(Math.max(sdt, dt*.15)); updateSmoke(sdt || dt*.1); updateParty(dt, wall); updatePops(dt); speedTick(dt);
 
   const useAr = arLive() && ar.view;
-  if (ar.on && ar.placed && !ar.opaque) $('#arLost').hidden = !!ar.view || mode === 'arplace';
+  $('#arLost').hidden = !(ar.on && ar.placed && !ar.opaque && !ar.view && mode !== 'arplace');
   if (useAr){ applyArCamera(); camAnim = null; }
   else {
     plainCamera();
@@ -1305,7 +1315,7 @@ function frame(){
     if (camAnim){ camAnim.t += dt/camAnim.dur; const e = ease(camAnim.t); camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); look.lerpVectors(camAnim.l0, camAnim.l1, e); if (camAnim.t >= 1) camAnim = null; }
     else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.0 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(0, 1.05, 0) : orbitCenter;
       camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.5 : 1.6, c.z + Math.cos(a)*R0); look.copy(c); }
-    else if (mode === 'fight' || mode === 'demo'){ if (view === 'eyes' && mode === 'fight') eyesCam(); else ringsideCam(dt); }
+    else if (mode === 'fight' || mode === 'demo'){ if (view === 'eyes' && mode === 'fight') eyesCam(); else castCam(dt); }
     camera.lookAt(look);
   }
   shakeAmp *= Math.exp(-dt*7);

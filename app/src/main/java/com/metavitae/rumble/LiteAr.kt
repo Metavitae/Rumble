@@ -20,7 +20,7 @@ class LiteAr(
     private val c: Context,
     private val rotation: () -> Int,
     private val size: () -> Pair<Int, Int>,
-    private val onCam: (FloatArray?, FloatArray?) -> Unit,
+    private val onCam: (FloatArray?, FloatArray?, Boolean) -> Unit,
 ) : SensorEventListener {
     private val sm = c.getSystemService(SensorManager::class.java)
     private val sensor = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -57,15 +57,19 @@ class LiteAr(
         val aspect = w.toFloat() / h.coerceAtLeast(1)
         val vfov = Math.toDegrees(2 * atan(tan(Math.toRadians(hfov / 2)) / aspect)).toFloat()
         Matrix.perspectiveM(proj, 0, vfov, aspect, 0.03f, 100f)
-        tap?.let { t -> tap = null; place(t[0], t[1], w, h, vfov, aspect) }
-        val p = placed ?: run { onCam(null, null); return }
+        // before the ring is set it follows the middle of the screen; a tap sets it there
+        var preview = false
+        if (placed == null) { place(w / 2f, h * 0.6f, w, h, vfov, aspect); preview = true }
+        if (tap != null) { tap = null; if (preview) { preview = false; onPinned(true) } }
+        val p = placed ?: run { onCam(null, null, true); return }
         val fx = p[3]; val fz = p[4]
         model[0] = -fz; model[1] = 0f; model[2] = fx; model[3] = 0f
         model[4] = 0f; model[5] = 1f; model[6] = 0f; model[7] = 0f
         model[8] = -fx; model[9] = 0f; model[10] = -fz; model[11] = 0f
         model[12] = p[0]; model[13] = p[1]; model[14] = p[2]; model[15] = 1f
         Matrix.multiplyMM(vm, 0, viewM, 0, model, 0)
-        onCam(vm.copyOf(), proj.copyOf())
+        onCam(vm.copyOf(), proj.copyOf(), preview)
+        if (preview) placed = null
     }
 
     /** The tap's ray from the camera, down to a table top 40 cm below the phone (or 80 cm ahead if pointing up). */
@@ -80,6 +84,5 @@ class LiteAr(
         else { val l = sqrt(r[0] * r[0] + r[2] * r[2]).coerceAtLeast(1e-3f); px = r[0] / l * 0.8f; py = drop; pz = r[2] / l * 0.8f }
         val l = sqrt(px * px + pz * pz).coerceAtLeast(1e-3f)
         placed = floatArrayOf(px, py, pz, px / l, pz / l)
-        onPinned(true)
     }
 }
