@@ -175,7 +175,7 @@ body.film .hud,body.film .thumbs{opacity:0}
 
 <!-- Home -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.3</div>
+  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.4</div>
     <div class="foot"><button class="btn ghost" id="howBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div></div>
   <div class="panel">
     <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
@@ -215,7 +215,8 @@ body.film .hud,body.film .thumbs{opacity:0}
 <div id="arBar" class="pad" hidden>
   <button class="btn" id="arBack">Back</button>
   <button class="btn" id="arSmaller" aria-label="Smaller ring">−</button><div id="arSize">45 cm</div><button class="btn" id="arBigger" aria-label="Bigger ring">+</button>
-  <button class="btn" id="arMove">Move ring</button>
+  <button class="btn gold" id="arSet" disabled>Set ring</button>
+  <button class="btn" id="arMove" hidden>Move ring</button>
   <button class="btn gold big" id="arFight" disabled>Fight!</button>
 </div>
 
@@ -264,6 +265,9 @@ if (!window.Rumble && Q.get('mock') === '1') window.Rumble = (() => { let t = 0,
       window.R.s(pkt()); }, 33); },
     labFights(n){ setTimeout(() => window.R.labFights({ n, ended:n, winsA:n/2, overheat:3, avg:42.1, longest:96, shortest:11 }), 300); } }; })();
 const AND = window.Rumble || null;
+/* native picture (the SSGP / Marblation way): on the phone, the ring and robots are drawn natively together with the
+   camera, and this page only shows the menus, bars and words on top */
+const NATIVE = !!(AND && AND.native3d && (() => { try { return AND.native3d(); } catch(e){ return false; } })());
 const store = { get(k, d){ try { const v = localStorage.getItem('rumble.'+k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem('rumble.'+k, JSON.stringify(v)); } catch(e){} } };
 const diary = line => { try { AND && AND.diary(line); } catch(e){} };
 let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -921,6 +925,7 @@ function startFight(){
   mode = 'entrance'; orbit = false;
   const s = Math.floor(Math.random()*2147483647);
   if (AND) AND.start(choice.level, false, s);
+  if (nativeOn){ sendLooks(); AND.nEntrance(); }
   diary(`HOME fight pressed: robot ${MODELS[A.model]}, paint ${PAINTS[A.paint][0]}, ${A.country} vs ${MODELS[Bot.model]} ${PAINTS[Bot.paint][0]} ${Bot.country}, ${LEVELS[choice.level]}`);
   ROBOTS.forEach(r => { r.base = 'crouch'; r.cur = pose('crouch'); r.k = 5; r.bobAmp = .25; r.eye = r.eyeTarget = 0; r.apply(); });
   const close = (r, side) => [new THREE.Vector3(r.homeX + r.facing*1.5, .55, side*.9), new THREE.Vector3(r.homeX + r.facing*.1, 1.3, 0)];
@@ -948,7 +953,7 @@ function toBell(){
   slam($('#fightCall'), true); S('r_bell1', .8); setTimeout(() => S('r_bell1', .7), 300);
   setTimeout(() => { $('#fightCall').hidden = true; ROBOTS.forEach(r => r.k = 30); }, 1000);
   setTimeout(() => { $('#hint').style.opacity = 0; }, 7000);
-  mode = 'fight'; setView(view); if (AND) AND.go();
+  mode = 'fight'; if (nativeOn){ $('#viewBtn').hidden = true; } else { $('#viewBtn').hidden = false; setView(view); } if (AND) AND.go();
   hudBars([[1000,1000],[1000,1000]]); hudClock(0, 0);
 }
 function pauseFight(){ if (AND) AND.pause(true); $('#pause').hidden = false; releaseAll(); }
@@ -986,7 +991,8 @@ function readTouch(kind, t){  // what this touch became (for the fight, or for t
 addEventListener('pointerdown', e => {
   if (e.target.closest && e.target.closest('button')) return;
   if (mode === 'entrance'){ toBell(); return; }
-  if (mode === 'arplace'){ if (AND && !ar.placed && ar.view) AND.arTap(e.clientX*devicePixelRatio, e.clientY*devicePixelRatio); return; }
+  if (mode === 'arplace'){ if (NATIVE){ if (pinch.size < 2 && nPhase === 'AIM') setTimeout(() => { if (pinch.size < 2 && AND) AND.arSet(); }, 180); return; }
+    if (AND && !ar.placed && ar.view) AND.arTap(e.clientX*devicePixelRatio, e.clientY*devicePixelRatio); return; }
   if (mode !== 'fight' && !padOpen) return;
   const t = { id:e.pointerId, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t0:performance.now(), hand: e.clientX < innerWidth/2 ? 0 : 1, kind:null, head:false };
   // a second thumb while the first is still deciding = guard (both thumbs down)
@@ -1018,6 +1024,7 @@ const film = { phase:null, rep:0, tick:0, P:new THREE.Vector3(), r:null, freeze:
 const REP_SPEED = [1,.7,.45], REP_DIST = [2.3,1.35,.78];
 function startFilm(r){
   if (mode !== 'fight' && mode !== 'demo') return;
+  if (nativeOn && mode === 'fight') return nativeKO(r);
   const wasDemo = mode === 'demo';
   releaseAll(); $('#pause').hidden = true;
   film.r = r; film.wasDemo = wasDemo; mode = 'film';
@@ -1244,6 +1251,7 @@ function arLook(on){   // the arena vs the see-through picture over the camera
 }
 function openArPlacement(){
   if (!AND){ return; }
+  if (NATIVE){ openNative(); return; }
   $('#home').hidden = true; mode = 'arplace'; orbit = false; camera.clearViewOffset();
   ar.on = true; ar.placed = false; ar.view = null; ar.opaque = false; arLook(true);
   $('#arHint').hidden = false; $('#arBar').hidden = false; $('#arFight').disabled = true; $('#arSize').textContent = fmtSize(ar.ringW);
@@ -1251,9 +1259,10 @@ function openArPlacement(){
   ROBOTS.forEach(r => r.reset());
   AND.arStart();
 }
-function closeAr(){ if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
+function closeAr(){ nativeOn = false; $('#stage').style.visibility = ''; if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
 Object.assign(window.R, {
   arState(kind, note){ ar.kind = kind;
+    if (NATIVE && kind === 'space'){ diary('NATIVE space view (no Google AR): turn the phone to look around the ring'); $('#arHint').hidden = true; $('#arBar').hidden = true; ar.placed = true; startFight(); return; }
     if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); startFight(); }, 1800); return; }
     $('#arHint').textContent = kind === 'arcore' ? 'Point the phone at a table or the floor, move it a little, then tap where the ring goes'
       : 'Aim at the table top in front of you: the ring follows, then tap (this phone keeps the ring in place as it turns, not as it moves)';
@@ -1276,11 +1285,66 @@ function applyArCamera(){
   camera.projectionMatrix.copy(_pm); camera.projectionMatrixInverse.copy(_pm).invert();
 }
 function plainCamera(){ if (!camera.matrixAutoUpdate){ camera.matrixAutoUpdate = true; camera.matrixWorldAutoUpdate = true; camera.updateProjectionMatrix(); } }
-$('#arSmaller').onclick = () => { S('r_click', .3); ar.ringW = Math.max(.25, +(ar.ringW/1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); };
-$('#arBigger').onclick = () => { S('r_click', .3); ar.ringW = Math.min(60, +(ar.ringW*1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); };
+$('#arSmaller').onclick = () => { S('r_click', .3); ar.ringW = Math.max(.25, +(ar.ringW/1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); if (AND && AND.arSize) AND.arSize(ar.ringW); };
+$('#arBigger').onclick = () => { S('r_click', .3); ar.ringW = Math.min(60, +(ar.ringW*1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); if (AND && AND.arSize) AND.arSize(ar.ringW); };
 $('#arMove').onclick = () => { S('r_click', .3); if (AND) AND.arClear(); };
 $('#arBack').onclick = () => { S('r_click', .3); closeAr(); goHome(); };
 $('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight(); };
+
+/* ---------- native mode (phones): placement the SSGP way, then the fight drawn natively ---------- */
+let nativeOn = false, nPhase = 'SEARCHING', nWinner = 0;
+const hex = c => parseInt(c.slice(1), 16);
+function openNative(){
+  $('#home').hidden = true; mode = 'arplace'; orbit = false; nativeOn = true; ar.on = true; ar.placed = false;
+  $('#stage').style.visibility = 'hidden'; document.documentElement.classList.add('ar');
+  $('#arHint').hidden = false; $('#arHint').textContent = 'Starting the camera…'; $('#arBar').hidden = false;
+  $('#arFight').disabled = true; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
+  AND.arStart(); AND.arSize(ar.ringW);
+}
+function sendLooks(){ if (!NATIVE) return; [A, Bot].forEach((r, i) => AND.looks(i, r.model, hex(PAINTS[r.paint][1]), r.country)); }
+Object.assign(window.R, {
+  nAim(phase, onSurface, tracking){ if (!nativeOn) return; nPhase = phase;
+    if (mode === 'arplace'){
+      const placed = phase === 'PLACED'; ar.placed = placed;
+      $('#arSet').disabled = phase !== 'AIM'; $('#arSet').hidden = placed; $('#arMove').hidden = !placed; $('#arFight').disabled = !placed || !tracking;
+      $('#arHint').textContent = !tracking ? 'Move the phone slowly so it can see the room'
+        : phase === 'SEARCHING' ? 'Looking for a table or the floor… move the phone slowly over it'
+        : phase === 'AIM' ? (onSurface ? 'Put the + where the ring goes, then press Set ring (two fingers change its size)' : 'Aim the + at the table (it turns green on a surface)')
+        : 'Ring set. Two fingers make it bigger or smaller. Then Fight!';
+    } else $('#arLost').hidden = tracking || mode === 'home'; },
+  nSay(msg){ if (mode === 'arplace') $('#arHint').textContent = msg; },
+  nLanded(){ if (mode !== 'film' || !nativeOn) return; S('r_fall1', 1); setTimeout(nativeWin, 800); },
+});
+function nativeKO(r){
+  film.r = r; mode = 'film'; releaseAll(); $('#pause').hidden = true; nWinner = r.w;
+  screenFlash(); S('r_slam0', 1); S('r_gong1', .8); if (r.w === 1) buzz(160);
+  slam($('#ko'), true); setTimeout(() => { $('#ko').hidden = true; }, 1300);
+  diary(`FILM knockout (native): ${r.w === 0 ? 'player' : 'computer'} wins at ${(r.t/60).toFixed(1)} s${r.ov ? ' (overheat)' : ''}`);
+  setTimeout(() => { if (mode === 'film') nativeWin(); }, 6000);   // in case the fall is not reported
+}
+function nativeWin(){
+  if (mode !== 'film') return;
+  const r = film.r, w = ROBOTS[r.w]; mode = 'result'; AND.nWin(r.w);
+  const el = $('#winner'), cols = COUNTRIES[w.country].colors;
+  el.querySelector('.band').style.setProperty('--stripes', `linear-gradient(90deg,transparent,${cols.map((c,i)=>`${c} ${10+i*80/cols.length}%,${c} ${10+(i+1)*80/cols.length}%`).join(',')},transparent)`);
+  $('#wTop').textContent = 'Winner'; $('#wName').textContent = r.w === 0 ? 'YOU WIN!' : 'COMPUTER WINS'; $('#wFlag').src = flagURL[w.country]; $('#wMeta').textContent = COUNTRIES[w.country].name;
+  slam(el, true);
+  [[0,[72]],[.14,[76]],[.28,[79]],[.46,[72,76,79,84]]].forEach(([at, ms]) => setTimeout(() => { ms.forEach(m => note('trumpet', m, .4)); if (at > .4){ note('m_crash_1', 0, .55); note('upbass', 36, .8); note('m_kick_1', 0, .7); } }, at*1000));
+  const secs = Math.round(r.t/60);
+  $('#stTime').textContent = `${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; $('#stHits').textContent = `${r.hits[0]} / ${r.hits[1]}`; $('#stDmg').textContent = `${Math.round(r.dmg[0]/10)} / ${Math.round(r.dmg[1]/10)}`;
+  $('#result').hidden = false; $('#hud').hidden = true; $('#thumbs').hidden = true;
+  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored ${sentMoves.ignored}, native ${ar.kind}, ring ${fmtSize(ar.ringW)}`);
+  sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
+}
+$('#arSet').onclick = () => { S('r_click', .4); if (AND) AND.arSet(); };
+/* two fingers change the ring's size while setting it (SSGP) */
+const pinch = new Map(); let pinchD = 0;
+addEventListener('pointerdown', e => { if (mode !== 'arplace') return; pinch.set(e.pointerId, [e.clientX, e.clientY]); if (pinch.size === 2){ const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a[0]-b[0], a[1]-b[1]); } }, true);
+addEventListener('pointermove', e => { if (mode !== 'arplace' || !pinch.has(e.pointerId)) return; pinch.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch.size === 2 && pinchD > 0){ const [a, b] = [...pinch.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]); ar.ringW = clamp(ar.ringW * d / pinchD, .25, 60); pinchD = d;
+    $('#arSize').textContent = fmtSize(ar.ringW); if (AND && AND.arSize) AND.arSize(ar.ringW); } }, true);
+const pinchEnd = e => { if (pinch.delete(e.pointerId) && pinch.size < 2){ pinchD = 0; store.set('ringW', ar.ringW); } };
+addEventListener('pointerup', pinchEnd, true); addEventListener('pointercancel', pinchEnd, true);
 
 /* ---------- loop ---------- */
 const orbitCenter = new THREE.Vector3(0,1.1,0);
@@ -1290,6 +1354,7 @@ function frame(){
   if (mode === 'film' && film.phase === 'freeze'){ film.freeze -= dt; if (film.freeze <= 0){ timeScale = 1; film.r.lh ? startReplay(1) : startFall(); } }
   const sdt = dt*timeScale;
   if (ent && mode === 'entrance'){ ent.tau += dt; while (ent && ent.i < ent.cues.length && ent.tau >= ent.cues[ent.i][0]) ent.cues[ent.i++][1](); }
+  if (nativeOn){ updatePops(dt); speedTick(dt); requestAnimationFrame(frame); return; }
   let fwT = wall;
   if ((mode === 'fight' || mode === 'demo') && lastPkt && $('#pause').hidden){
     const tick = lastPkt.t + Math.min(6, (performance.now() - lastWall)/1000*60);

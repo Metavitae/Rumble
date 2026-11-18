@@ -7,11 +7,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import com.google.ar.core.ArCoreApk
+import com.metavitae.rumble.gl.RingGL
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -43,9 +40,6 @@ class GameActivity : ComponentActivity() {
     @Volatile private var runner: FightRunner? = null
     private var pageReady = false
     private lateinit var root: FrameLayout
-    private var ar: ArRing? = null
-    private var lite: LiteAr? = null
-    private var preview: PreviewView? = null
     private var arWanted = false
     private val askCam = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startAr() else { Diary.write(this, "AR camera permission refused"); js("R.arState('none','no camera permission')") }
@@ -101,72 +95,58 @@ class GameActivity : ComponentActivity() {
         val a = f.f[0]; val c = f.f[1]
         Diary.write(this, "FIGHT end: winner ${if (r.winner == 0) "player" else "computer"} at ${"%.1f".format(r.tick / 60.0)} s${if (r.byOverheat) " (overheat)" else ""}, " +
             "health ${a.health / 10}/${c.health / 10}, hits ${a.hitsLanded}/${c.hitsLanded}, damage dealt ${a.damageDealt / 10}/${c.damageDealt / 10}, last hit $lh")
+        ringGl?.ko = intArrayOf(r.winner, 1 - r.winner)
         js("R.ko({w:${r.winner},t:${r.tick},ov:${r.byOverheat},lh:$last,hits:[${a.hitsLanded},${c.hitsLanded}],dmg:[${a.damageDealt},${c.damageDealt}]})")
     }
 
-    // ------------------------------------------------------------------ AR: Google AR (8T) or camera-lite (POCO)
+    // ------------------------------------------------------------------ the native picture (SSGP / Marblation way): camera + 3D in one GL picture
+    private var ringGl: RingGL? = null
+    private val aimTick = object : Runnable { override fun run() { val r = ringGl ?: return
+        js("R.nAim('${r.phase}',${r.aimOnSurface},${r.tracking})"); web.postDelayed(this, 200) } }
     private fun hasCam() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    private fun arCam(v: FloatArray?, p: FloatArray?, preview: Boolean) {
-        if (v == null || p == null) { js("R.arCam(null,null,$preview)"); return }
-        val sb = StringBuilder(420).append("R.arCam([")
-        for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, v[i])) }
-        sb.append("],[")
-        for (i in 0..15) { if (i > 0) sb.append(','); sb.append("%.5f".format(java.util.Locale.US, p[i])) }
-        js(sb.append("],$preview)").toString())
-    }
     private fun startAr() {
         if (!arWanted) return
-        if (!hasCam()) { askCam.launch(Manifest.permission.CAMERA); return }
-        decideAr(0)
+        val st = ArRingStatus.status(this)
+        if (st.isTransient) { web.postDelayed({ startAr() }, 200); return }
+        val useAr = st == ArCoreApk.Availability.SUPPORTED_INSTALLED
+        if (useAr && !hasCam()) { askCam.launch(Manifest.permission.CAMERA); return }
+        val face = runCatching { android.graphics.Typeface.createFromAsset(assets, "web/fonts/bungee.ttf") }.getOrNull()
+        val r = RingGL(this, useAr, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }
+        r.onLanded = { js("R.nLanded()") }
+        if (!r.resume()) { Diary.write(this, "AR could not start (${r.failed}), space view instead"); r.close(); val sp = RingGL(this, false, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }; sp.onLanded = { js("R.nLanded()") }; sp.resume(); attach(sp, "space"); return }
+        attach(r, if (useAr) "arcore" else "space")
+        Diary.write(this, "NATIVE picture: ${if (useAr) "Google AR" else "space view (Google AR: $st)"}")
     }
-    private fun decideAr(tries: Int) {
-        val st = ArRing.status(this)
-        if (st.isTransient && tries < 15) { web.postDelayed({ decideAr(tries + 1) }, 200); return }
-        web.setBackgroundColor(Color.TRANSPARENT)
-        if (st == ArCoreApk.Availability.SUPPORTED_INSTALLED) {
-            val a = ArRing(this, { v, p, pre -> arCam(v, p, pre) }, { ok, missed -> js("R.arPlaced($ok,$missed)") })
-            root.addView(a.view, 0, FrameLayout.LayoutParams(-1, -1))
-            if (a.resume()) { ar = a; Diary.write(this, "AR start: Google AR"); js("R.arState('arcore','')"); return }
-            Diary.write(this, "AR: Google AR could not start (${a.failed}), camera-lite instead"); root.removeView(a.view); a.close()
-        }
-        val l = LiteAr(this, { @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation }, { web.width to web.height }, { v, p, pre -> arCam(v, p, pre) })
-        l.onPinned = { ok -> js("R.arPlaced($ok,false)") }
-        lite = l
-        val pv = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
-        preview = pv; root.addView(pv, 0, FrameLayout.LayoutParams(-1, -1))
-        val f = ProcessCameraProvider.getInstance(this)
-        f.addListener({
-            runCatching {
-                val pro = f.get()
-                val pre = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
-                pro.unbindAll(); pro.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pre)
-            }.onFailure { Diary.write(this, "AR camera could not start: ${it.javaClass.simpleName}"); js("R.arState('none','camera did not start')") }
-        }, mainExecutor)
-        l.start()
-        Diary.write(this, "AR start: camera-lite (Google AR: $st)${if (l.ok) "" else ", NO turning sensor"}")
-        js("R.arState('lite','$st')")
+    private fun attach(r: RingGL, kind: String) {
+        ringGl = r; root.addView(r.view, 0, FrameLayout.LayoutParams(-1, -1)); web.setBackgroundColor(Color.TRANSPARENT)
+        js("R.arState('$kind','')"); web.removeCallbacks(aimTick); web.post(aimTick)
     }
     private fun stopAr() {
-        arWanted = false
-        ar?.let { it.pause(); it.close(); root.removeView(it.view) }; ar = null
-        lite?.stop(); lite = null
-        preview?.let { runCatching { ProcessCameraProvider.getInstance(this).get().unbindAll() }; root.removeView(it) }; preview = null
+        arWanted = false; web.removeCallbacks(aimTick)
+        ringGl?.let { it.pause(); it.close(); root.removeView(it.view) }; ringGl = null
         web.setBackgroundColor(Color.parseColor("#0c0f1f"))
     }
 
     inner class Bridge {
-        @JavascriptInterface fun arStart() { runOnUiThread { arWanted = true; if (ar == null && lite == null) startAr() } }
+        @JavascriptInterface fun native3d(): Boolean = true
+        @JavascriptInterface fun arStart() { runOnUiThread { arWanted = true; if (ringGl == null) startAr() } }
         @JavascriptInterface fun arStop() { runOnUiThread { stopAr() } }
-        /** a tap on the screen, in the page's pixels (CSS px x density) */
-        @JavascriptInterface fun arTap(x: Float, y: Float) { ar?.tapAt(x, y); lite?.tapAt(x, y) }
-        @JavascriptInterface fun arClear() { ar?.clear(); lite?.clear(); js("R.arPlaced(false,false)") }
+        @JavascriptInterface fun arTap(x: Float, y: Float) { ringGl?.setRequest = true }
+        @JavascriptInterface fun arSet() { ringGl?.setRequest = true }
+        @JavascriptInterface fun arClear() { ringGl?.clearRequest = true }
+        @JavascriptInterface fun arSize(m: Float) { ringGl?.sizeM = m.coerceIn(0.25f, 60f) }
+        /** robot design (0 Round, 1 Square), paint as a number, country code, for robot 0 (you) and 1 */
+        @JavascriptInterface fun looks(i: Int, model: Int, paint: Int, country: String) { ringGl?.looks(i, model, paint, country) }
+        @JavascriptInterface fun nEntrance() { ringGl?.let { it.entrance = true; it.resetFight(); it.startEntrance() } }
+        @JavascriptInterface fun nWin(w: Int) { ringGl?.winPose(w) }
         /** Start a fight: level 0..2, demo = computer drives the player's robot too. The page calls go() after the bell. */
         @JavascriptInterface fun start(level: Int, demo: Boolean, seed: Double) {
             runner?.stop()
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
+            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
         }
-        @JavascriptInterface fun go() { runner?.start() }
+        @JavascriptInterface fun go() { ringGl?.entrance = false; runner?.start() }
         @JavascriptInterface fun stop() { runner?.stop(); runner = null }
         @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p }
         /** Thumbs: J/H = jab/haymaker with hand 0/1 and head 0/1, R = let go, G1/G0 = guard on/off, SL/SR = lean. */
@@ -204,7 +184,7 @@ class GameActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (pageReady) js("R.back()") else super.onBackPressed() }
-    override fun onPause() { super.onPause(); runner?.paused = true; js("window.R && R.paused()"); ar?.pause(); lite?.stop() }
-    override fun onResume() { super.onResume(); ar?.resume(); lite?.start() }
+    override fun onPause() { super.onPause(); runner?.paused = true; js("window.R && R.paused()"); ringGl?.pause() }
+    override fun onResume() { super.onResume(); ringGl?.resume() }
     override fun onDestroy() { runner?.stop(); stopAr(); web.destroy(); sounds.release(); super.onDestroy() }
 }

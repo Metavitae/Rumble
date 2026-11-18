@@ -1,0 +1,372 @@
+package com.metavitae.rumble.gl
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import com.google.ar.core.Anchor
+import com.google.ar.core.Config
+import com.google.ar.core.Coordinates2d
+import com.google.ar.core.HitResult
+import com.google.ar.core.Plane
+import com.google.ar.core.Session
+import com.google.ar.core.TrackingState
+import com.metavitae.rumble.FightRunner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Rumble's ring and robots drawn the Six Suns GP / Marblation way: the camera picture and the 3D in ONE GL picture,
+ * so the robots never trail behind the real table. (The menus, bars and words stay on the see-through page on top.)
+ *  - AR (phones with Google AR, the 8T): SEARCHING for a surface, then AIM a + in the middle (green on a surface) with
+ *    the ring's outline at its real size; Set (or a tap) sets it; two fingers change the size; the ring rises in.
+ *    After 8 s without a surface the ring can be set where the + points (SSGP's rule).
+ *  - SPACE (phones without it, the POCO): no camera; the ring in Rumble's arena; turning the phone swings the view
+ *    around the ring (founder, Nov 18), so the thumbs stay free for fighting.
+ * The fight's rules are not here: this only draws what FightRunner says.
+ */
+class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private val say: (String) -> Unit) : GLSurfaceView.Renderer, SensorEventListener {
+    enum class Phase { SEARCHING, AIM, PLACED }
+    val view: GLSurfaceView = GLSurfaceView(a).apply {
+        preserveEGLContextOnPause = true; setEGLContextClientVersion(2); setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        setRenderer(this@RingGL); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+    @Volatile var phase = if (ar) Phase.SEARCHING else Phase.PLACED
+    @Volatile var sizeM = 0.45f                        // the ring's real width in metres (AR)
+    @Volatile var setRequest = false
+    @Volatile var clearRequest = false
+    @Volatile var aimOnSurface = false
+    @Volatile var tracking = true
+    var failed: String? = null; private set
+    private var session: Session? = null
+    private var anchor: Anchor? = null
+    private var ringYaw = 0f
+    private var placedAt = 0f
+    private var searchT0 = -1f
+    private var instantAllowed = false
+    private var aimPose: FloatArray? = null
+    private var camFx = 0f; private var camFz = -1f
+
+    // ---- the fight, as FightRunner tells it
+    @Volatile var runner: FightRunner? = null
+    val events = ConcurrentLinkedQueue<IntArray>()
+    @Volatile var ko: IntArray? = null                 // winner, loser, head, from R.ko
+    @Volatile var entrance = false
+    @Volatile var homeView = false                     // the arena with no fight (between fights)
+
+    // ---- what is drawn
+    private val ring = Ring(face)
+    private val flagTex = arrayOf(Tex(Flags.bitmap("MX")), Tex(Flags.bitmap("CA")))
+    private val looks = arrayOf(Looks(0xD7262E, flagTex[0]), Looks(0x2456C8, flagTex[1]))
+    private val bots = arrayOf(Robot(0, -.62f, 1, 0, looks[0]), Robot(1, .62f, -1, 1, looks[1]))
+    private val sparks = ArrayList<FloatArray>()       // x y z vx vy vz life r g b
+    private val shadowMat = Mat(0f, 0f, 0f, 0f, 1f, alpha = .38f)
+
+    private var w = 1; private var h = 1
+    private var tex = 0
+    @Volatile private var geoSet = false
+    private val quad: FloatBuffer = buf(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+    private val uv: FloatBuffer = buf(FloatArray(8))
+    private val viewM = FloatArray(16); private val proj = FloatArray(16); private val vp = FloatArray(16)
+    private val base = FloatArray(16); private val mvp = FloatArray(16); private val mm = FloatArray(16); private val tmp = FloatArray(16)
+    private val eye = FloatArray(3)
+    private var t0 = System.nanoTime(); private var last = System.nanoTime(); private var lastDraw = 0L
+    private var t = 0f
+    private var fwT = 0f
+    private val prevSt = arrayOf(IntArray(10) { -1 }, IntArray(10) { -1 }); private val startTick = IntArray(2)
+    private var fallStarted = false
+    var onLanded: (() -> Unit)? = null
+
+    // ---- space view: the phone's turning swings the view
+    private val sm = a.getSystemService(SensorManager::class.java)
+    private var yaw0 = Float.NaN; @Volatile private var phoneYaw = 0f; @Volatile private var phonePitch = 0f
+    private val rot = FloatArray(9); private val ori = FloatArray(3)
+
+    fun looks(i: Int, model: Int, paint: Int, country: String) = view.queueEvent {
+        bots[i].setModel(model); looks[i].paint(paint); Flags.draw(country, flagTex[i].bmp); flagTex[i].dirty = true; ring.pads[i].r = looks[i].enamel.r; ring.pads[i].g = looks[i].enamel.g; ring.pads[i].b = looks[i].enamel.b }
+    fun resetFight() = view.queueEvent { for (b in bots) b.reset(); fallStarted = false; ko = null; events.clear(); prevSt.forEach { it.fill(-1) } }
+    fun startEntrance() = view.queueEvent { for (b in bots) { b.reset(); b.base = "crouch"; b.cur = Poses.all.getValue("crouch").copy(); b.k = 5f; b.bobAmp = .25f; b.eye = 0f; b.eyeTarget = 0f }
+        Thread { Thread.sleep(300); view.queueEvent { bots[0].base = "hero"; bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = "hero"; bots[1].eyeTarget = 1f }
+            Thread.sleep(1300); view.queueEvent { for (b in bots) { b.base = "guard"; b.k = 12f; b.bobAmp = 1f } } }.start() }
+    fun winPose(winner: Int) = view.queueEvent { val b = bots[winner]; b.base = "victory"; b.drive = null; b.k = 8f; b.bobAmp = 2.2f }
+
+    fun resume(): Boolean {
+        if (ar) {
+            if (session == null) {
+                try { session = Session(a).also { s -> val c = Config(s); c.focusMode = Config.FocusMode.AUTO; c.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+                    c.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE; c.lightEstimationMode = Config.LightEstimationMode.DISABLED; c.instantPlacementMode = Config.InstantPlacementMode.LOCAL_Y_UP; s.configure(c) } }
+                catch (e: Exception) { failed = e.javaClass.simpleName; return false }
+                geoSet = false
+            }
+            try { session?.resume() } catch (e: Exception) { failed = e.javaClass.simpleName; return false }
+        } else { sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) } }
+        view.onResume(); return true
+    }
+    fun pause() { view.onPause(); session?.pause(); sm.unregisterListener(this) }
+    fun close() { session?.close(); session = null }
+
+    override fun onAccuracyChanged(s: Sensor?, acc: Int) {}
+    override fun onSensorChanged(e: SensorEvent) {
+        SensorManager.getRotationMatrixFromVector(rot, e.values); SensorManager.getOrientation(rot, ori)
+        if (yaw0.isNaN()) yaw0 = ori[0]
+        var d = ori[0] - yaw0; while (d > PI) d -= (2 * PI).toFloat(); while (d < -PI) d += (2 * PI).toFloat()
+        phoneYaw = d; phonePitch = ori[2]
+    }
+
+    override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) {
+        GLES20.glClearColor(.047f, .059f, .12f, 1f)
+        val t = IntArray(1); GLES20.glGenTextures(1, t, 0); tex = t[0]
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        Shade.init(); M.lostAll(); ring.mat.tex?.lost(); flagTex.forEach { it.lost() }
+    }
+    override fun onSurfaceChanged(g: GL10?, width: Int, height: Int) { w = width; h = height; GLES20.glViewport(0, 0, w, h); geoSet = false }
+
+    override fun onDrawFrame(g: GL10?) {
+        // Heat (SSGP): the camera gives 30 pictures a second, so the AR picture is drawn 30 times a second
+        if (ar) { val since = System.nanoTime() - lastDraw; if (since in 0 until 31_000_000L) try { Thread.sleep((31_000_000L - since) / 1_000_000L) } catch (_: InterruptedException) {} }
+        lastDraw = System.nanoTime()
+        val now = System.nanoTime(); val dt = ((now - last) / 1e9f).coerceIn(0f, .05f); last = now; t = (now - t0) / 1e9f
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        if (ar) { if (!arFrame()) { tracking = false; return }; tracking = true }
+        else spaceCamera()
+        if (phase != Phase.PLACED) { drawAim(); return }
+
+        // the ring's place in the world: AR = the anchor, turned to face you, at its real size; space = the middle
+        val s = if (ar) sizeM / ring.RING else 1f
+        val rise = if (ar) ((t - placedAt) / 1.2f).coerceIn(0f, 1f) else 1f
+        Matrix.setIdentityM(base, 0)
+        if (ar) { val p = anchor!!.pose; Matrix.translateM(base, 0, p.tx(), p.ty(), p.tz()); Matrix.rotateM(base, 0, ringYaw, 0f, 1f, 0f) }
+        Matrix.scaleM(base, 0, s, s * (.2f + .8f * ease(rise)), s); Matrix.translateM(base, 0, 0f, .3f, 0f)
+        if (!ar) drawArena()
+        stepFight(dt)
+        // what pushes the ropes: heads, bodies, hips and fists
+        ring.spheres.clear(); val o = FloatArray(3)
+        for (b in bots) { b.head.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1] + .13f, o[2], .2f)); ring.spheres.add(floatArrayOf(o[0], o[1] - .3f, o[2], .33f))
+            b.hips.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .26f)); b.fiL.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)); b.fiR.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)) }
+        ring.step(dt)
+        stepSparks(dt)
+        drawScene()
+    }
+
+    // ------------------------------------------------------------------ AR frame (copied from SSGP's arFrame, Rumble's words)
+    private fun arFrame(): Boolean {
+        val s = session ?: return false
+        try {
+            if (!geoSet) { @Suppress("DEPRECATION") s.setDisplayGeometry(a.windowManager.defaultDisplay.rotation, w, h); geoSet = true }
+            s.setCameraTextureName(tex)
+            val frame = s.update()
+            if (frame.hasDisplayGeometryChanged()) { quad.position(0); uv.position(0); frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, quad, Coordinates2d.TEXTURE_NORMALIZED, uv) }
+            if (frame.timestamp != 0L) drawCamera()
+            val cam = frame.camera
+            if (clearRequest) { clearRequest = false; anchor?.detach(); anchor = null; phase = Phase.SEARCHING; searchT0 = t; instantAllowed = false }
+            if (cam.trackingState != TrackingState.TRACKING) return false
+            cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(proj, 0, 0.03f, 100f)
+            cam.displayOrientedPose.zAxis.let { z -> val l = sqrt(z[0] * z[0] + z[2] * z[2]); if (l > .1f) { camFx = -z[0] / l; camFz = -z[2] / l } }
+            val cp = cam.pose; eye[0] = cp.tx(); eye[1] = cp.ty(); eye[2] = cp.tz()
+            Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
+            if (phase == Phase.SEARCHING) {
+                if (searchT0 < 0) searchT0 = t
+                val found = s.getAllTrackables(Plane::class.java).any { it.trackingState == TrackingState.TRACKING && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
+                if (found) phase = Phase.AIM else if (t - searchT0 > 8f) { instantAllowed = true; phase = Phase.AIM }
+            }
+            if (phase == Phase.AIM) {
+                val cx = w / 2f; val cy = h / 2f
+                var hr: HitResult? = frame.hitTest(cx, cy).firstOrNull { r -> val tr = r.trackable; tr is Plane && tr.isPoseInPolygon(r.hitPose) && tr.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
+                aimOnSurface = hr != null
+                if (hr == null && instantAllowed) hr = frame.hitTestInstantPlacement(cx, cy, .7f).firstOrNull()
+                aimPose = hr?.hitPose?.let { floatArrayOf(it.tx(), it.ty(), it.tz()) }
+                if (setRequest) { setRequest = false
+                    if (hr != null) { anchor?.detach(); anchor = hr.createAnchor(); ringYaw = yawFacingYou(); placedAt = t; phase = Phase.PLACED }
+                    else say("The + is not on a surface yet. Aim at the table and move slowly.") }
+            } else setRequest = false
+            val an = anchor
+            if (phase == Phase.PLACED && (an == null || an.trackingState != TrackingState.TRACKING)) return false
+            return true
+        } catch (e: Throwable) { return false }
+    }
+    /** the ring's robots stand across your view (x across), its z toward you (the same as on the screen) */
+    private fun yawFacingYou(): Float = Math.toDegrees(atan2(-camFx.toDouble(), -camFz.toDouble())).toFloat()
+
+    private fun spaceCamera() {
+        val r = 5.6f; val yaw = phoneYaw * 1.4f; val pitch = (.38f + (phonePitch.coerceIn(-.6f, .6f)) * .5f).coerceIn(.12f, .95f)
+        eye[0] = sin(yaw) * cos(pitch) * r; eye[1] = 1.1f + sin(pitch) * r; eye[2] = cos(yaw) * cos(pitch) * r
+        Matrix.setLookAtM(viewM, 0, eye[0], eye[1], eye[2], 0f, 1.1f, 0f, 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, 36f, w / h.toFloat().coerceAtLeast(1f), .05f, 80f)
+        Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
+    }
+
+    // ------------------------------------------------------------------ the fight, drawn
+    private fun stepFight(dt: Float) {
+        val run = runner
+        val snap = run?.snap
+        if (snap != null && ko == null) {
+            val tick = snap[0] + min(6f, (System.nanoTime() - run.snapNs) / 1e9f * 60f)
+            fwT = tick / 60f
+            for (i in 0..1) { val o = 2 + i * 10; val st = snap[o + 2]
+                if (prevSt[i][2] != st || (st == 1 && prevSt[i][6] != snap[o + 6])) startTick[i] = snap[0] - snap[o + 3]
+                for (k in 0 until 10) prevSt[i][k] = snap[o + k]
+                bots[i].driveFrom(st, max(0f, (tick - startTick[i]) / 60f), snap[o + 4], snap[o + 5] == 1, snap[o + 6] == 1, snap[o + 7], snap[o + 8]) }
+        } else if (!entrance) fwT += dt
+        while (true) { val e = events.poll() ?: break; onEvent(e) }
+        val k = ko
+        if (k != null && !fallStarted) { fallStarted = true; bots[k[0]].drive = null
+            bots[k[1]].startRag(1.6f) { val p = FloatArray(3); bots[k[1]].hips.pos(p); burst(p, 30, false); ring.kick(.03f); onLanded?.invoke() } }
+        footwork(fwT, frozen = k != null)
+        for (b in bots) b.update(dt, t)
+    }
+    private fun onEvent(e: IntArray) {   // tick, type, by, to, hand, head, heavy, dmg
+        val type = e[1]; val to = e[3].coerceIn(0, 1); val tgt = bots[to]; val p = FloatArray(3)
+        when (type) {
+            0, 3, 4 -> { if (e[5] == 1) tgt.headFront(p) else { tgt.chestFront(p); p[1] += .05f }; val big = type != 0; burst(p, if (big) 60 else 34, true)
+                tgt.play("react", if (big) .5f else .32f, .22f, if (big) 1f else .55f); if (big) ring.kick(.012f) }
+            1 -> { val a = FloatArray(3); val b = FloatArray(3); tgt.fiL.pos(a); tgt.fiR.pos(b); burst(floatArrayOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), 14, false) }
+        }
+    }
+    /** looks only (founder: footwork for looks): the pair circles a little and steps in and out, always facing each other */
+    private fun footwork(t: Float, frozen: Boolean) {
+        if (frozen) return
+        val th = .32f * sin(t * .21f) + .12f * sin(t * .53f + 1); val ux = cos(th); val uz = -sin(th)
+        for (i in 0..1) { val r = bots[i]; if (r.rag != null) continue; val s = if (i == 1) 1 else -1; val d = .62f + .05f * sin(t * .9f + i * 2.1f) + .03f * sin(t * 2.3f + i)
+            r.posX = ux * d * s; r.posZ = uz * d * s; r.yaw = atan2(-s * ux, -s * uz) }
+    }
+
+    // ------------------------------------------------------------------ sparks
+    private fun burst(p: FloatArray, n: Int, hot: Boolean) {
+        for (i in 0 until n) { val sp = if (hot) 2.2f + rnd() * 3 else 1.2f + rnd() * 1.8f; val th = rnd() * 6.283f; val ph = kotlin.math.acos(2 * rnd() - 1)
+            val c = if (hot) floatArrayOf(1f, .55f + rnd() * .35f, .15f) else floatArrayOf(.6f, .85f, 1f)
+            sparks.add(floatArrayOf(p[0], p[1], p[2], sin(ph) * cos(th) * sp, kotlin.math.abs(cos(ph)) * sp * .8f + .6f, sin(ph) * sin(th) * sp, .35f + rnd() * .35f, c[0], c[1], c[2])) }
+        if (sparks.size > 400) sparks.subList(0, sparks.size - 400).clear()
+    }
+    private fun stepSparks(dt: Float) { val it = sparks.iterator(); while (it.hasNext()) { val s = it.next(); s[6] -= dt; if (s[6] <= 0) { it.remove(); continue }
+        s[4] -= 6 * dt; s[0] += s[3] * dt; s[1] += s[4] * dt; s[2] += s[5] * dt; if (s[1] < .01f) { s[1] = .01f; s[4] *= -.35f } } }
+    private fun rnd() = Math.random().toFloat()
+
+    // ------------------------------------------------------------------ drawing
+    private fun drawScene() {
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glEnable(GLES20.GL_CULL_FACE); GLES20.glCullFace(GLES20.GL_BACK)
+        // soft shadows first (the table / mat), then the solid things
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false)
+        if (ar) shadowAt(0f, -.299f, 0f, 3.4f, .45f)
+        for (b in bots) { val o = FloatArray(3); b.hips.pos(o); shadowAt(o[0], .004f, o[2], if (b.rag != null) .9f else .42f, .5f) }
+        GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(Shade.lit); setLights()
+        for (p in ring.parts) drawPart(p, base, null)
+        val seg = FloatArray(16)
+        for (r in ring.ropes) for (i in 0 until r.pts.size - 1) { ring.segment(r.pts[i], r.pts[i + 1], seg); Matrix.multiplyMM(mm, 0, base, 0, seg, 0); drawMesh(ring.ropeMesh, ring.rope, mm) }
+        for (b in bots) drawNode(b.root, b)
+        // sparks: glowing points
+        if (sparks.isNotEmpty()) {
+            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); GLES20.glDepthMask(false); GLES20.glUseProgram(Shade.flat)
+            val pts = FloatArray(sparks.size * 8); for ((i, s) in sparks.withIndex()) { pts[i * 8] = s[0]; pts[i * 8 + 1] = s[1]; pts[i * 8 + 2] = s[2] }
+            val fb = buf(pts); Matrix.multiplyMM(mvp, 0, vp, 0, base, 0)
+            GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 0f)
+            GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), 1f, .75f, .3f, 1f)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0); val ap = Shade.a(Shade.flat, "aP")
+            GLES20.glVertexAttribPointer(ap, 3, GLES20.GL_FLOAT, false, 32, fb); GLES20.glEnableVertexAttribArray(ap)
+            GLES20.glDrawArrays(GLES20.GL_POINTS, 0, sparks.size); off(ap, -1, -1); GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
+        }
+    }
+    private fun setLights() {
+        val p = Shade.lit
+        GLES20.glUniform3f(Shade.u(p, "uEye"), eye[0], eye[1], eye[2])
+        // the key light comes from above the ring, a little toward you (turned with the ring)
+        val k = floatArrayOf(.08f, 1f, .3f, 0f); val kw = FloatArray(4); Matrix.multiplyMV(kw, 0, base, 0, k, 0); val l = sqrt(kw[0] * kw[0] + kw[1] * kw[1] + kw[2] * kw[2])
+        GLES20.glUniform3f(Shade.u(p, "uKey"), kw[0] / l, kw[1] / l, kw[2] / l)
+        GLES20.glUniform3f(Shade.u(p, "uKeyCol"), 1.6f, 1.5f, 1.35f)
+        val a = looks[0].enamel; val b = looks[1].enamel
+        GLES20.glUniform3f(Shade.u(p, "uRimA"), a.r * a.r, a.g * a.g, a.b * a.b); GLES20.glUniform3f(Shade.u(p, "uRimB"), b.r * b.r, b.g * b.g, b.b * b.b)
+        GLES20.glUniform1f(Shade.u(p, "uExp"), 1.05f); GLES20.glUniform1f(Shade.u(p, "uDark"), if (ar) 0f else 1f)
+    }
+    private fun drawNode(n: Node, b: Robot) {
+        if (!n.visible) return
+        for (p in n.parts) drawPart(p, base, n.world)
+        for (k in n.kids) drawNode(k, b)
+    }
+    private fun drawPart(p: Part, base0: FloatArray, nodeWorld: FloatArray?) {
+        if (nodeWorld != null) { Matrix.multiplyMM(tmp, 0, nodeWorld, 0, p.local, 0); Matrix.multiplyMM(mm, 0, base0, 0, tmp, 0) } else Matrix.multiplyMM(mm, 0, base0, 0, p.local, 0)
+        drawMesh(p.mesh, p.mat, mm)
+    }
+    private fun drawMesh(mesh: Mesh, m: Mat, model: FloatArray) {
+        val p = Shade.lit
+        Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
+        GLES20.glUniformMatrix4fv(Shade.u(p, "uMVP"), 1, false, mvp, 0); GLES20.glUniformMatrix4fv(Shade.u(p, "uM"), 1, false, model, 0)
+        GLES20.glUniform3f(Shade.u(p, "uCol"), m.r, m.g, m.b); GLES20.glUniform1f(Shade.u(p, "uMetal"), m.metal); GLES20.glUniform1f(Shade.u(p, "uRough"), m.rough); GLES20.glUniform1f(Shade.u(p, "uCoat"), m.coat)
+        val g = m.glow; if (g != null) GLES20.glUniform3f(Shade.u(p, "uGlow"), g[0] * m.glowK, g[1] * m.glowK, g[2] * m.glowK) else GLES20.glUniform3f(Shade.u(p, "uGlow"), 0f, 0f, 0f)
+        GLES20.glUniform1f(Shade.u(p, "uAlpha"), 1f)
+        val tx = m.tex; if (tx != null) { tx.bind(0); GLES20.glUniform1i(Shade.u(p, "uTex"), 0); GLES20.glUniform1f(Shade.u(p, "uUseTex"), 1f) } else GLES20.glUniform1f(Shade.u(p, "uUseTex"), 0f)
+        // thin cards (flags, mat) are seen from both sides
+        if (tx != null) GLES20.glDisable(GLES20.GL_CULL_FACE) else GLES20.glEnable(GLES20.GL_CULL_FACE)
+        val aP = Shade.a(p, "aP"); val aN = Shade.a(p, "aN"); val aT = Shade.a(p, "aT")
+        mesh.bind(aP, aN, aT)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.count)
+        off(aP, aN, aT)
+    }
+    private fun shadowAt(x: Float, y: Float, z: Float, r: Float, a: Float) {
+        GLES20.glUseProgram(Shade.flat)
+        Matrix.setIdentityM(tmp, 0); Matrix.translateM(tmp, 0, x, y, z); Matrix.multiplyMM(mm, 0, base, 0, tmp, 0); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
+        GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), 0f, 0f, 0f, a); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 1f)
+        val d = M.disc(r); val aP = Shade.a(Shade.flat, "aP"); val aT = Shade.a(Shade.flat, "aT"); d.bind(aP, -1, aT); GLES20.glDisable(GLES20.GL_CULL_FACE); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, d.count); off(aP, -1, aT)
+    }
+    /** space view: Rumble's night arena (a floor that fades into the dark) */
+    private fun drawArena() {
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false); GLES20.glUseProgram(Shade.flat)
+        Matrix.setIdentityM(tmp, 0); Matrix.translateM(tmp, 0, 0f, -.3f, 0f); Matrix.multiplyMM(mm, 0, base, 0, tmp, 0); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
+        GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .1f, .12f, .24f, .9f); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 1f)
+        val d = M.disc(11f); val aP = Shade.a(Shade.flat, "aP"); val aT = Shade.a(Shade.flat, "aT"); d.bind(aP, -1, aT); GLES20.glDisable(GLES20.GL_CULL_FACE); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, d.count); off(aP, -1, aT)
+        GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
+    }
+    /** SSGP's aim: a + in the middle (green on a surface, grey before) and the ring's outline at its real size */
+    private fun drawAim() {
+        val p = aimPose ?: return
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glUseProgram(Shade.flat)
+        val c = if (aimOnSurface) floatArrayOf(.3f, 1f, .5f) else floatArrayOf(.85f, .85f, .85f)
+        val half = sizeM / 2; val yawD = yawFacingYou()
+        Matrix.setIdentityM(mm, 0); Matrix.translateM(mm, 0, p[0], p[1] + .002f, p[2]); Matrix.rotateM(mm, 0, yawD, 0f, 1f, 0f); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
+        GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 0f)
+        val pulse = .6f + .4f * sin(t * 5)
+        GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), c[0] * pulse, c[1] * pulse, c[2] * pulse, pulse)
+        val pl = sizeM * .08f
+        val lines = floatArrayOf(-half, 0f, -half, half, 0f, -half, half, 0f, -half, half, 0f, half, half, 0f, half, -half, 0f, half, -half, 0f, half, -half, 0f, -half,
+            -pl, 0f, 0f, pl, 0f, 0f, 0f, 0f, -pl, 0f, 0f, pl)
+        val v = FloatArray(lines.size / 3 * 8); for (i in 0 until lines.size / 3) { v[i * 8] = lines[i * 3]; v[i * 8 + 1] = lines[i * 3 + 1]; v[i * 8 + 2] = lines[i * 3 + 2] }
+        val fb = buf(v); GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0); val ap = Shade.a(Shade.flat, "aP")
+        GLES20.glVertexAttribPointer(ap, 3, GLES20.GL_FLOAT, false, 32, fb); GLES20.glEnableVertexAttribArray(ap)
+        GLES20.glLineWidth(5f); GLES20.glDrawArrays(GLES20.GL_LINES, 0, lines.size / 3); off(ap, -1, -1)
+        GLES20.glDisable(GLES20.GL_BLEND); GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+    private fun drawCamera() {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(false); GLES20.glUseProgram(Shade.cam)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex)
+        GLES20.glUniform1i(Shade.u(Shade.cam, "s"), 0)
+        val ap = Shade.a(Shade.cam, "p"); val at = Shade.a(Shade.cam, "t"); quad.position(0); uv.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glVertexAttribPointer(ap, 2, GLES20.GL_FLOAT, false, 0, quad); GLES20.glEnableVertexAttribArray(ap)
+        GLES20.glVertexAttribPointer(at, 2, GLES20.GL_FLOAT, false, 0, uv); GLES20.glEnableVertexAttribArray(at)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        off(ap, -1, at); GLES20.glDepthMask(true); GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+    private fun off(a: Int, b: Int, c: Int) { if (a >= 0) GLES20.glDisableVertexAttribArray(a); if (b >= 0) GLES20.glDisableVertexAttribArray(b); if (c >= 0) GLES20.glDisableVertexAttribArray(c); GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0) }
+    private fun ease(x0: Float): Float { val x = x0.coerceIn(0f, 1f); return x * x * (3 - 2 * x) }
+    private fun buf(f: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(f.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(f); position(0) }
+    @Suppress("unused") private fun damp(k: Float, dt: Float) = 1 - exp(-k * dt)
+}

@@ -27,6 +27,11 @@ class FightRunner(
     val thumbs = Thumbs()
     val fight: Fight
     @Volatile var paused = false
+    /** the latest moment of the fight for the native picture: tick, phase, then 10 numbers a robot (same as the page's packet) */
+    @Volatile var snap: IntArray? = null
+    @Volatile var snapNs = 0L
+    /** punches that landed or were blocked, for the native picture's sparks */
+    var nativeEvents: java.util.concurrent.ConcurrentLinkedQueue<IntArray>? = null
     @Volatile private var running = true
     private var sentEvents = 0
     private val thread: Thread
@@ -51,6 +56,11 @@ class FightRunner(
             if (now < next) { Thread.sleep(((next - now) / 1_000_000).coerceAtLeast(1)); continue }
             fight.step()
             next += tickNs
+            snap = IntArray(22).also { a -> a[0] = fight.tick; a[1] = fight.phase.ordinal
+                for (i in 0..1) { val x = fight.f[i]; val o = 2 + i * 10
+                    a[o] = x.health; a[o + 1] = x.energy; a[o + 2] = x.state.ordinal; a[o + 3] = x.timer; a[o + 4] = x.hand; a[o + 5] = if (x.head) 1 else 0
+                    a[o + 6] = if (x.heavy) 1 else 0; a[o + 7] = x.slipTicks; a[o + 8] = x.slipDir; a[o + 9] = x.lastHitTaken } }
+            snapNs = System.nanoTime()
             if (now - next > 250_000_000L) next = now      // the phone was busy: don't race to catch up
             if (fight.tick % 2 == 0 || fight.over() || fight.events.size > sentEvents) send(packet())
         }
@@ -74,6 +84,7 @@ class FightRunner(
         var first = true
         while (sentEvents < evs.size) {
             val e = evs[sentEvents++]
+            nativeEvents?.add(intArrayOf(e.tick, e.type.ordinal, e.by, e.to, e.hand, if (e.head) 1 else 0, if (e.heavy) 1 else 0, e.damage))
             if (!first) sb.append(','); first = false
             sb.append('[').append(e.tick).append(',').append(e.type.ordinal).append(',').append(e.by).append(',').append(e.to).append(',')
                 .append(e.hand).append(',').append(if (e.head) 1 else 0).append(',').append(if (e.heavy) 1 else 0).append(',').append(e.damage).append(']')
