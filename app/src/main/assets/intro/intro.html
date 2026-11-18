@@ -1,0 +1,251 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Kithe presents Rumble</title>
+<style>
+  @font-face{font-family:'Bungee';src:url(bungee.woff2) format('woff2');font-display:block}
+  html,body{margin:0;height:100%;background:#120c2a;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+  #all{position:fixed;inset:0;transition:opacity .3s ease}
+  canvas{display:block;position:absolute;inset:0}
+  .t{position:absolute;left:0;right:0;text-align:center;pointer-events:none;opacity:0;transition:opacity .35s ease}
+  #presents{top:20%;font-size:19px;letter-spacing:.42em;font-weight:800;color:#fff7e0;
+    text-shadow:0 2px 0 rgba(120,40,60,.55),0 0 16px rgba(255,220,150,.8)}
+  #skip{bottom:5%;font-size:12px;letter-spacing:.12em;color:rgba(255,245,230,.9);
+    display:inline-block;width:auto;left:50%;right:auto;transform:translateX(-50%);padding:7px 14px;border-radius:14px;
+    background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.12));border:1px solid rgba(255,255,255,.55)}
+</style></head>
+<body><div id="all">
+<div id="presents" class="t">KITHE PRESENTS</div>
+<div id="skip" class="t">tap to skip</div>
+</div>
+<script src="three.min.js"></script>
+<script>
+'use strict';
+/* Rumble's Kithe opening (CC, 2026-11-18; the Classic Casino / Marblation pattern: three.js 3D, plays at every open,
+   tap skips, happy tune on real instruments). About 9.3 s, light for the POCO: no transmission, no blur, no post effects.
+   0.4 s  Kithe's K spins in above a boxing ring, under a warm arena sky
+   2.6 s  KITHE PRESENTS; the K folds away
+   3.9 s  the bell rings twice, the spotlights come on, the funk band starts
+   4.3 s  two metal robot fists (red and blue) fly in and clash in the middle: sparks
+   5.7 s  RUMBLE slams down letter by letter, each with a metal hit; the fists rise either side
+   7.6 s  the last brass hit and the crash; confetti */
+const Q = new URLSearchParams(location.search);
+const MUTE = Q.get('mute') === '1', CALM = Q.get('calm') === '1';
+const END = 9.3;
+const AT = Q.has('at') ? parseFloat(Q.get('at')) : (CALM ? 8.6 : -1);
+const B = window.Kithe || { note(){}, done(){}, skip(){}, stats(){} };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.getElementById('all').prepend(renderer.domElement);
+const scene = new THREE.Scene();
+{ const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#2a1a6e'); g.addColorStop(.42, '#b33a8c'); g.addColorStop(.7, '#ff9a5a'); g.addColorStop(1, '#ffd98a'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; scene.background = t; }
+const ASPECT = () => innerWidth / innerHeight;
+const FIT = () => Math.max(1, 1.5 / ASPECT());
+const cam = new THREE.PerspectiveCamera(40, ASPECT(), 0.05, 60);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = ASPECT(); cam.updateProjectionMatrix(); });
+
+scene.add(new THREE.AmbientLight('#ffffff', 0.5));
+const sun = new THREE.DirectionalLight('#fff3dc', 0.95); sun.position.set(-2, 5, 4); scene.add(sun);
+const warm = new THREE.PointLight('#ffb36b', 0.9, 14); warm.position.set(2.5, 3, 2.5); scene.add(warm);
+const coolL = new THREE.PointLight('#ff5a6a', 0, 10); coolL.position.set(-3, 2.2, 1.5); scene.add(coolL);
+const coolR = new THREE.PointLight('#5a8cff', 0, 10); coolR.position.set(3, 2.2, 1.5); scene.add(coolR);
+
+/* ---------- the ring ---------- */
+const RW = 4.2, RH = RW / 2;
+const matC = document.createElement('canvas'); matC.width = matC.height = 512;
+{ const g = matC.getContext('2d'); g.fillStyle = '#10626b'; g.fillRect(0, 0, 512, 512); g.strokeStyle = 'rgba(255,250,235,.85)'; g.lineWidth = 8; g.strokeRect(18, 18, 476, 476);
+  g.lineWidth = 5; g.beginPath(); g.arc(256, 256, 96, 0, Math.PI * 2); g.stroke(); }
+const matT = new THREE.CanvasTexture(matC); matT.encoding = THREE.sRGBEncoding;
+const mat = new THREE.Mesh(new THREE.PlaneGeometry(RW, RW), new THREE.MeshLambertMaterial({ map: matT }));
+mat.rotation.x = -Math.PI / 2; scene.add(mat);
+const apron = new THREE.Mesh(new THREE.BoxGeometry(RW + .4, .3, RW + .4), new THREE.MeshPhongMaterial({ color: '#232c6a', shininess: 60 })); apron.position.y = -.151; scene.add(apron);
+const chrome = new THREE.MeshPhongMaterial({ color: '#e8ecf2', shininess: 120, specular: '#ffffff' });
+const ropeM = new THREE.MeshPhongMaterial({ color: '#fff6ea', shininess: 40 });
+const padCols = ['#e0303a', '#2c62d8', '#f4efe4', '#f4efe4'];
+[[-RH, -RH], [RH, -RH], [RH, RH], [-RH, RH]].forEach(([x, z], i) => {
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 1.25, 14), chrome); p.position.set(x, .62, z); scene.add(p);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(.15, 1, .15), new THREE.MeshPhongMaterial({ color: padCols[i], shininess: 80 })); pad.position.set(x * .985, .66, z * .985); scene.add(pad);
+});
+for (const y of [.4, .72, 1.04]) for (const [x, z, ry] of [[0, RH, 0], [0, -RH, 0], [RH, 0, Math.PI / 2], [-RH, 0, Math.PI / 2]]) {
+  const r = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, RW, 8), ropeM); r.position.set(x, y, z); r.rotation.set(0, ry, Math.PI / 2); scene.add(r); }
+
+/* spotlight cones (soft, additive) */
+const cones = [];
+for (let i = 0; i < 3; i++) {
+  const g = new THREE.ConeGeometry(1.1, 6, 24, 1, true); g.translate(0, -3, 0);
+  const m = new THREE.MeshBasicMaterial({ color: ['#ffe9b0', '#ff9ad0', '#9ad8ff'][i], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const c = new THREE.Mesh(g, m); c.position.set((i - 1) * 2.4, 6, -1.2); scene.add(c); cones.push(c); }
+
+/* ---------- Kithe's K: the same four extruded shapes as the Kithe 3D logo ---------- */
+const S = 200, CX = 512, CY = 511.5, mx = v => (v - CX) / S, my = v => (CY - v) / S;
+function roundedRect(x0, y0, x1, y1, r) { const s = new THREE.Shape(); s.moveTo(x0 + r.tl, y1); s.lineTo(x1 - r.tr, y1); if (r.tr) s.quadraticCurveTo(x1, y1, x1, y1 - r.tr); else s.lineTo(x1, y1); s.lineTo(x1, y0 + r.br); if (r.br) s.quadraticCurveTo(x1, y0, x1 - r.br, y0); else s.lineTo(x1, y0); s.lineTo(x0 + r.bl, y0); if (r.bl) s.quadraticCurveTo(x0, y0, x0, y0 + r.bl); else s.lineTo(x0, y0); s.lineTo(x0, y1 - r.tl); if (r.tl) s.quadraticCurveTo(x0, y1, x0 + r.tl, y1); else s.lineTo(x0, y1); s.closePath(); return s; }
+function petal(tip, corner, c1, c2) { const s = new THREE.Shape(); s.moveTo(tip[0], tip[1]); s.quadraticCurveTo(c1[0], c1[1], corner[0], corner[1]); s.quadraticCurveTo(c2[0], c2[1], tip[0], tip[1]); s.closePath(); return s; }
+const EX = { depth: 0.17, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelOffset: 0, bevelSegments: 2, curveSegments: 18 };
+const RR = 70 / S, RB = 55 / S, RS = 8 / S, KL = mx(360), KM = mx(468), KT = my(363), KB = my(660);
+const kParts = [
+  { s: roundedRect(KL, 0, KM, KT, { tl: RS, tr: RR, br: 0, bl: 0 }), c: '#2c8b9c' },
+  { s: roundedRect(KL, KB, KM, 0, { tl: 0, tr: 0, br: RR, bl: RB }), c: '#1b5c7d' },
+  { s: petal([KM, 0], [mx(668), KT], [mx(668), 0], [KM, KT]), c: '#35b77e' },
+  { s: petal([KM, 0], [mx(668), KB], [mx(668), 0], [KM, KB]), c: '#2c8f73' },
+];
+const kithe = new THREE.Group(), kin = new THREE.Group();
+const kMats = [];
+kParts.forEach((p, i) => { const g = new THREE.ExtrudeGeometry(p.s, EX); g.translate(0, 0, -EX.depth / 2); const mt = new THREE.MeshPhongMaterial({ color: p.c, shininess: 80, specular: '#99ccbb', transparent: true }); kMats.push(mt); const m = new THREE.Mesh(g, mt); m.position.z = i * 0.0012; kin.add(m); });
+{ const bb = new THREE.Box3().setFromObject(kin), c = bb.getCenter(new THREE.Vector3()); kin.position.set(-c.x, -c.y, -c.z); }
+kithe.add(kin); scene.add(kithe);
+
+/* ---------- the two metal fists (Rumble's robots: enamel cuffs, chrome forearm, gunmetal fist) ---------- */
+function rbox(w, h, d, r) { const s = new THREE.Shape(), x = -w / 2 + r, y = -h / 2 + r, W = w - 2 * r, H = h - 2 * r;
+  s.moveTo(x, y); s.lineTo(x + W, y); s.lineTo(x + W, y + H); s.lineTo(x, y + H); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 3, curveSegments: 6 }); g.translate(0, 0, -(d - 2 * r) / 2); return g; }
+const gun = new THREE.MeshPhongMaterial({ color: '#2b3040', shininess: 90, specular: '#8090b0' });
+function fist(col, side) {
+  const g = new THREE.Group();
+  const enamel = new THREE.MeshPhongMaterial({ color: col, shininess: 110, specular: '#ffffff' });
+  const f = new THREE.Mesh(rbox(.62, .56, .6, .1), gun); g.add(f);
+  const k = new THREE.Mesh(rbox(.2, .6, .64, .05), chrome); k.position.x = side * .3; g.add(k);
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(.34, .09, 12, 28), enamel); cuff.rotation.y = Math.PI / 2; cuff.position.x = -side * .4; g.add(cuff);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(.28, .36, 1.6, 24), chrome); arm.rotation.z = Math.PI / 2; arm.position.x = -side * 1.2; g.add(arm);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(.33, .33, .14, 24), enamel); band.rotation.z = Math.PI / 2; band.position.x = -side * 1.4; g.add(band);
+  g.visible = false; scene.add(g); return g; }
+const fistL = fist('#e0303a', 1), fistR = fist('#2c62d8', -1);
+
+/* ---------- RUMBLE: gold 70s letters ---------- */
+const WORD = 'RUMBLE', letters = [];
+function letterTex(ch) { const c = document.createElement('canvas'); c.width = 160; c.height = 180; const x = c.getContext('2d');
+  x.font = '130px Bungee, "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  x.fillStyle = 'rgba(40,10,20,.9)'; x.fillText(ch, 88, 104);
+  x.lineWidth = 14; x.strokeStyle = '#2a0f12'; x.strokeText(ch, 80, 96);
+  const g = x.createLinearGradient(0, 40, 0, 150); g.addColorStop(0, '#fff3c4'); g.addColorStop(.5, '#f3b630'); g.addColorStop(1, '#d0781a'); x.fillStyle = g; x.fillText(ch, 80, 96);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; }
+
+/* ---------- sparks at the clash, confetti at the end (one draw call each) ---------- */
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const NSP = 120, spPos = new Float32Array(NSP * 3), spVel = [];
+for (let i = 0; i < NSP; i++) { const a = rnd() * Math.PI * 2, e = (rnd() - .3) * 1.4, s = 2 + rnd() * 4; spVel.push([Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 1.5, Math.sin(a) * Math.cos(e) * s * .6]); }
+const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: .07, color: '#ffcf6a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sparks.visible = false; scene.add(sparks);
+const CONF_COLS = ['#ff3d5a', '#ffb020', '#3dc8ff', '#7cff6b', '#ffffff', '#ffe14d'];
+const NCONF = 150, confPos = new Float32Array(NCONF * 3), confCol = new Float32Array(NCONF * 3), confVel = [];
+for (let i = 0; i < NCONF; i++) { const c = new THREE.Color(CONF_COLS[i % CONF_COLS.length]); confCol.set([c.r, c.g, c.b], i * 3); confVel.push([(rnd() - .5) * 4.4, 2.6 + rnd() * 2.6, (rnd() - .5) * 1.4]); }
+const confGeo = new THREE.BufferGeometry(); confGeo.setAttribute('position', new THREE.BufferAttribute(confPos, 3)); confGeo.setAttribute('color', new THREE.BufferAttribute(confCol, 3));
+const confetti = new THREE.Points(confGeo, new THREE.PointsMaterial({ size: 0.09, vertexColors: true })); confetti.visible = false; scene.add(confetti);
+const CLASH = 5.0, LET0 = 5.75, FINAL = 7.6;
+
+/* ---------- the tune: an original 70s funk-brass hit, 108 bpm in E minor, real instruments (CC0).
+   The ring bell twice, then a drum groove (kick, snare, hats), a syncopated upright-bass riff, trumpet stabs;
+   a metal hit for each letter; the last brass chord with the crash. ---------- */
+const TUNE = [], N = (t, i, m, v) => TUNE.push([t, i, m, v]);
+N(3.9, 'r_bell1', 0, .7); N(4.25, 'r_bell1', 0, .6);
+{ const S0 = 4.45, BT = 60 / 108, E8 = BT / 2;
+  for (let b = 0; b < 6; b++) {           // six beats of groove before the last hit
+    const t = S0 + b * BT;
+    N(t, 'm_hat_1', 0, .32); N(t + E8, 'm_hat_1', 0, .22);
+    if (b % 2 === 0) N(t, 'm_kick_1', 0, .8); else N(t, 'm_snare_1', 0, .62);
+    if (b % 2 === 0) N(t + E8 * 1.5, 'm_kick_1', 0, .45);
+  }
+  const riff = [[0, 40], [.75, 40], [1, 43], [1.5, 45], [2, 40], [2.75, 47], [3, 45], [3.5, 43], [4, 40], [4.75, 40], [5, 43], [5.5, 47]];
+  riff.forEach(([b, m]) => N(S0 + b * BT, 'upbass', m, .8));
+  [[1.5, [64, 67, 71]], [3.5, [64, 67, 71]], [5.5, [66, 69, 74]]].forEach(([b, ch]) => ch.forEach(m => N(S0 + b * BT, 'trumpet', m, .32)));
+  N(S0 + 2 * BT, 'm_clap_1', 0, .35); N(S0 + 4 * BT, 'm_clap_1', 0, .35);
+}
+N(CLASH, 'r_slam0', 0, .95); N(CLASH, 'r_mhit2', 0, .7); N(CLASH - .02, 'r_swish3', 0, .5);
+[...WORD].forEach((ch, k) => N(LET0 + k * .22, ['r_mhit1', 'r_mhit3', 'r_mhit4', 'r_mhit5', 'r_mhit1', 'r_mhit3'][k], 0, .55));
+N(FINAL, 'm_crash_1', 0, .6); N(FINAL, 'm_kick_1', 0, .8); N(FINAL, 'upbass', 40, .85);
+[64, 67, 71, 76].forEach(m => N(FINAL, 'trumpet', m, .42)); N(FINAL, 'sax', 71, .4); N(FINAL + .05, 'r_gong2', 0, .3);
+TUNE.sort((a, b) => a[0] - b[0]);
+let tuneAt = 0;
+function playTune(t) { if (MUTE || AT >= 0 || leaving) return; while (tuneAt < TUNE.length && TUNE[tuneAt][0] <= t) { const [, i, m, v] = TUNE[tuneAt++]; try { B.note(i, m, v); } catch (e) { } } }
+
+/* ---------- time ---------- */
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+const seg = (t, a, b) => ease((t - a) / (b - a));
+const back = t => { t = Math.min(1, Math.max(0, t)); const s = 1.9; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
+let t0 = 0, frames = 0, slow = 0, last = 0, leaving = false, shake = 0;
+function frame(now) {
+  const t = AT >= 0 ? AT : (now - t0) / 1000;
+  const dt = Math.min(.05, (now - last) / 1000); last = now; frames++; if (dt > 0.034) slow++;
+  playTune(t);
+  const fit = FIT();
+  const dIn = seg(t, 0, 3.4), dOut = seg(t, 5.4, 6.4);
+  shake *= Math.exp(-dt * 8);
+  cam.position.set(Math.sin(t * .3) * .3 + (Math.random() - .5) * shake, 1.55 + .2 * dOut + (Math.random() - .5) * shake, (6.4 - 1.0 * dIn + 1.1 * dOut) * fit);
+  cam.lookAt(0, 1.15 + .4 * dOut, 0);
+
+  // the K
+  const kIn = seg(t, 0.35, 2.3), kFold = seg(t, 3.45, 3.95);
+  kithe.visible = t < 3.95;
+  kithe.position.set(0, 1.35 + (1 - kIn) * 2.2 + Math.sin(t * 2.2) * 0.05 * kIn, -3 * (1 - kIn));
+  kithe.rotation.set(0, (1 - kIn) * Math.PI * 4 + Math.sin(t * 1.3) * 0.25 * kIn, 0);
+  const ks = 0.55 * kIn * (1 - kFold) + 0.0001;
+  kithe.scale.set(ks * (1 - 0.7 * kFold), ks, ks);
+  kMats.forEach(m => m.opacity = 1 - kFold);
+  document.getElementById('presents').style.opacity = (t > 2.55 && t < 3.7) ? 1 : 0;
+
+  // spotlights on at the bell, sweeping
+  const on = seg(t, 3.9, 4.3);
+  cones.forEach((c, i) => { c.material.opacity = .16 * on; c.rotation.z = Math.sin(t * .9 + i * 2) * .35; c.rotation.x = Math.cos(t * .7 + i) * .15; });
+  coolL.intensity = coolR.intensity = 1.1 * on;
+
+  // the fists: fly in (accelerating, like a punch), clash, bounce back, then rise either side of the title
+  for (const [f, s] of [[fistL, -1], [fistR, 1]]) {
+    f.visible = t > 4.2;
+    if (!f.visible) continue;
+    const u = Math.min(1, Math.max(0, (t - 4.3) / (CLASH - 4.3)));
+    let x = s * (7 - 6.62 * u * u), y = 1.1, rz = 0;
+    const after = t - CLASH;
+    if (after > 0) { x = s * (.38 + .5 * Math.sin(Math.min(after, .5) / .5 * Math.PI / 2) * (1 - seg(t, 5.4, 6.2) * 0)); }
+    const rise = seg(t, 5.45, 6.3);
+    x = lerp(x, s * 2.9, rise); y = lerp(y, 1.7, rise); rz = rise * s * -0.9;
+    const bob = t > 6.3 ? Math.sin(t * 5.6 + (s > 0 ? 1 : 0)) * .05 : 0;
+    f.position.set(x, y + bob, .3); f.rotation.set(0, 0, rz);
+  }
+  // the clash
+  const st = t - CLASH; sparks.visible = st > 0 && st < 1.2;
+  if (sparks.visible) { for (let i = 0; i < NSP; i++) { const v = spVel[i]; spPos[i * 3] = v[0] * st; spPos[i * 3 + 1] = 1.1 + v[1] * st - 4.9 * st * st; spPos[i * 3 + 2] = .3 + v[2] * st; } spGeo.attributes.position.needsUpdate = true; sparks.material.opacity = 1 - st / 1.2; }
+  if (st > 0 && st < dt * 1.5 && AT < 0) shake = .25;
+
+  // RUMBLE
+  const hw = (cam.position.z) * Math.tan(20 * Math.PI / 180) * ASPECT();
+  const LW = Math.min(.78, 1.5 * hw / WORD.length);
+  for (const l of letters) {
+    const tt = t - l.at; l.sp.visible = tt > 0; if (tt <= 0) continue;
+    const drop = Math.min(1, tt / .16), pop = back(tt / .3);
+    const wave = t > FINAL ? Math.abs(Math.sin(t * 5 - l.i * .55)) * .06 : 0;
+    l.sp.position.set((l.i - (WORD.length - 1) / 2) * LW * .98, 2.05 + (1 - drop) * 1.6 + wave, .6);
+    l.sp.scale.set(LW * pop, LW * 1.12 * pop, 1);
+    l.sp.material.rotation = (l.i % 2 ? -.06 : .05) * (1 - Math.min(1, tt / .5)) + (l.i % 2 ? -.02 : .02);
+    if (tt > 0 && tt < dt * 1.5 && AT < 0) shake = Math.max(shake, .07);
+  }
+  const ct = t - FINAL - .05; confetti.visible = ct > 0;
+  if (ct > 0) { for (let i = 0; i < NCONF; i++) { const v = confVel[i], tt = Math.min(ct, 3); confPos[i * 3] = v[0] * tt; confPos[i * 3 + 1] = 1.7 + v[1] * tt - 2.2 * tt * tt + Math.sin(tt * 6 + i) * .05; confPos[i * 3 + 2] = v[2] * tt; } confGeo.attributes.position.needsUpdate = true; }
+
+  document.getElementById('skip').style.opacity = (t > 0.6 && t < END - 0.5) ? 1 : 0;
+  renderer.render(scene, cam);
+  if (AT < 0 && t >= END && !leaving) { leave(false); return; }
+  if (AT >= 0) { window.__ready = true; return; }
+  requestAnimationFrame(frame);
+}
+const lerp = (a, b, u) => a + (b - a) * u;
+function leave(skipped) {
+  if (leaving) return; leaving = true;
+  try { B.stats(JSON.stringify({ frames, slow, skipped, secs: ((performance.now() - t0) / 1000).toFixed(1) })); } catch (e) { }
+  if (skipped) B.skip();
+  document.getElementById('all').style.opacity = 0;
+  setTimeout(() => B.done(), 320);
+}
+addEventListener('pointerdown', () => leave(true));
+function begin() {
+  [...WORD].forEach((ch, i) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(ch), transparent: true, depthTest: false })); sp.renderOrder = 10; sp.visible = false; scene.add(sp); letters.push({ sp, i, at: LET0 + i * .22 }); });
+  t0 = last = performance.now();
+  if (CALM) { requestAnimationFrame(() => frame(performance.now())); setTimeout(() => leave(false), 1800); }
+  else requestAnimationFrame(frame);
+}
+// the letters need the 70s face loaded first (it is in the app; at most a moment)
+(document.fonts && document.fonts.load ? Promise.race([document.fonts.load('130px Bungee'), new Promise(r => setTimeout(r, 600))]) : Promise.resolve()).then(begin, begin);
+</script>
+</body></html>

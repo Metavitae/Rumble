@@ -1,2 +1,6 @@
 engine/build/
 *.class
+.gradle/
+build/
+app/build/
+local.properties

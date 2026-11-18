@@ -1,15 +1,19 @@
 # Rumble (working name)
 
-AR toy-robot boxing game for Android, a Kithe product. Private. Step 1 only: the fight's rules as plain Java
-in `engine/`, with automated checks. No graphics, no AR, no networking yet.
+Toy-robot boxing game for Android, a Kithe product. Private. Test builds only (test-only signing key).
 
-- Fight in ring units and ticks (60/s); the ring's real size never reaches the rules.
-- `Fight` = two robots + two `Driver`s (thumbs, other phone, computer fighter, or a `Record` played back).
-- `Record` = seed + every command; replays the same fight and the same last hit (for the knockout film).
-- `Looks` (name, colour, country MX/CA/US) is never read by the rules.
-- `Packet` = the host's 15-a-second picture packet, built only to measure its size.
+- `engine/`: the fight's rules as plain Java, with 22 automated checks (run on every build). Fight in ring units
+  and ticks (60/s); the ring's real size never reaches the rules. Looks (paint, country, robot design) are never read by the rules.
+- `app/`: the Android app (0.1, founder Nov 18: you vs the computer, ring on the screen, no camera yet).
+  The rules run in Java (`FightRunner`, 60 ticks/s); the 3D page `assets/web/game.html` (three.js r160) draws them
+  and reads the thumbs. Kithe opening in `assets/intro/`. Sounds: real CC0 recordings (`assets/LICENSES.md`).
+- `look/robot-look.html`: the founder-approved look page (two original 70s-style robots, Round and Square).
 
-Run the checks:
+Diary on the phone: `Android/data/com.metavitae.rumble/files/rumble.txt` (fights, Lab results, quality changes).
+adb test doors: `am start -n com.metavitae.rumble/.GameActivity --ez nointro true [--es go lab|demo]`.
+Laptop check of the page without a phone: serve `app/src/main/assets/web/` and open `game.html?mock=1`.
+
+Run the engine checks:
 
     mkdir -p engine/build/main engine/build/test
     javac -d engine/build/main $(find engine/src/main -name "*.java")
