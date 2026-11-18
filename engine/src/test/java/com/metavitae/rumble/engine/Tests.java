@@ -110,7 +110,7 @@ public final class Tests {
         {
             boolean same = true;
             String base = null;
-            for (double ring : new double[] { Rules.RING_MIN_M, 0.6, 1.2, Rules.RING_MAX_M }) {
+            for (double ring : new double[] { Rules.RING_MIN_M, 0.6, 2.0, 8.0, Rules.RING_MAX_M }) {
                 Fight f = ai(42, RED, BLUE);
                 f.run(LIMIT);
                 String t = f.record.toText();
@@ -121,7 +121,7 @@ public final class Tests {
             boolean noSizeInRules = true;
             for (Class<?> c : new Class<?>[] { Fight.class, Fighter.class })
                 for (Field fl : c.getDeclaredFields()) if (fl.getType() == double.class || fl.getType() == float.class) noSizeInRules = false;
-            check("the same fight at any ring size (25 cm to 2 m)", same, "");
+            check("the same fight at any ring size (25 cm to 60 m)", same, "");
             check("the fight rules hold no size or decimal numbers", noSizeInRules, "");
         }
 

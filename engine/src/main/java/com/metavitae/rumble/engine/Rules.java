@@ -55,6 +55,6 @@ public final class Rules {
         return milliRu / (double) RU_MILLI * ringWidthMetres;
     }
 
-    /** Proposed range of real ring widths (metres): bar table to living-room floor. */
-    public static final double RING_MIN_M = 0.25, RING_MAX_M = 2.0;
+    /** Real ring width range (metres): bar table to outdoors. Founder, Nov 18: as big as Six Suns GP (60 m). */
+    public static final double RING_MIN_M = 0.25, RING_MAX_M = 60.0;
 }
