@@ -149,9 +149,9 @@ body.film .hud,body.film .dock .hint{opacity:0}
   <details class="paint" id="paint">
     <summary class="btn quiet">Paint &amp; flags</summary>
     <div class="paint-body">
-      <div><h3>Player 1</h3><div class="row" id="swA"></div><div class="row" id="flA"></div></div>
-      <div><h3>Player 2</h3><div class="row" id="swB"></div><div class="row" id="flB"></div></div>
-      <p class="note">Looks only. Paint and country never change a robot's strength or speed: all robots are equal.</p>
+      <div><h3>Player 1</h3><div class="row" id="mdA"></div><div class="row" id="swA"></div><div class="row" id="flA"></div></div>
+      <div><h3>Player 2</h3><div class="row" id="mdB"></div><div class="row" id="swB"></div><div class="row" id="flB"></div></div>
+      <p class="note">Looks only. Robot, paint and country never change strength or speed: all robots are equal.</p>
     </div>
   </details>
   <button class="btn quiet" id="snd" aria-pressed="true">Sound on</button>
@@ -306,8 +306,8 @@ function makeMats(color, flagTex){ return {
 /* ---------- the robot: one original 70s-style design, every fighter the same build ---------- */
 const v3 = new THREE.Vector3(), box = new THREE.Box3();
 class Robot {
-  constructor(id, homeX, facing, paint, country){
-    this.id = id; this.homeX = homeX; this.facing = facing; this.paint = paint; this.country = country;
+  constructor(id, homeX, facing, paint, country, model){
+    this.id = id; this.homeX = homeX; this.facing = facing; this.paint = paint; this.country = country; this.model = model;
     this.flagTex = new THREE.CanvasTexture(flagCanvas(country)); this.flagTex.colorSpace = THREE.SRGBColorSpace;
     this.m = makeMats(PAINTS[paint][1], this.flagTex); this.j = {};
     this.build(); this.reset(); this.health = 100;
@@ -315,10 +315,80 @@ class Robot {
   reset(){ this.rag = null; this.action = null; this.base = 'guard'; this.k = 26; this.bobAmp = 1; this.cur = pose('guard'); this.eye = this.eyeTarget = 1;
     this.j.pivot.rotation.set(0,0,0); this.j.root.position.set(this.homeX,0,0); this.apply(); }
   build(){
-    const m = this.m, j = this.j;
+    const j = this.j;
     const root = new THREE.Group(); root.rotation.y = this.facing > 0 ? Math.PI/2 : -Math.PI/2; scene.add(root); j.root = root;
     const pivot = G(root,0,0,-.17); j.pivot = pivot;            // falls backwards around the heels
     const body = G(pivot,0,0,.17);
+    (this.model === 1 ? this.buildSquare : this.buildRound).call(this, body);
+  }
+  setModel(i){ scene.remove(this.j.root); this.j = {}; this.model = i; this.build(); this.reset(); }
+  /* design 2, "Square": heavy box armour, one wide visor, porthole lamps, a single ring antenna */
+  buildSquare(body){
+    const m = this.m, j = this.j;
+    const hips = G(body); j.hips = hips;
+    part(RB(.5,.18,.3,.03), m.gun, hips, 0,-.02,0);
+    part(RB(.54,.05,.33,.015), m.chrome, hips, 0,.07,0);
+    part(RB(.16,.14,.05,.015), m.enamel, hips, 0,-.03,.16);
+    for (const s of [1,-1]) part(RB(.07,.07,.07,.01), m.enamel, hips, s*.26,.07,0);
+    for (const s of [1,-1]){
+      const th = G(hips, s*.14,-.04,0);
+      part(new THREE.CylinderGeometry(.07,.07,.2,16), m.gun, th, 0,-.1,0);
+      part(RB(.22,.28,.24,.02), m.enamel, th, 0,-.27,.005);
+      part(RB(.225,.04,.245,.01), m.chrome, th, 0,-.2,.005);
+      const kn = G(th,0,-.42,0);
+      part(new THREE.SphereGeometry(.075,16,12), m.gun, kn);
+      part(RB(.14,.1,.06,.015), m.chrome, kn, 0,0,.11);
+      part(RB(.22,.36,.24,.025), m.enamel, kn, 0,-.21,0);
+      for (let i=0;i<3;i++) part(RB(.14,.02,.02,.005), m.gun, kn, 0,-.14-i*.05,.125);
+      const an = G(kn,0,-.40,0);
+      part(RB(.28,.12,.4,.02), m.enamel, an, 0,-.03,.05);
+      part(RB(.29,.04,.41,.01), m.gun, an, 0,-.08,.05);
+      part(RB(.26,.06,.1,.015), m.chrome, an, 0,-.04,.215);
+      if (s>0){ j.thL=th; j.knL=kn; j.anL=an; } else { j.thR=th; j.knR=kn; j.anR=an; }
+    }
+    const torso = G(hips,0,.07,0); j.torso = torso;
+    for (const [w,y] of [[.28,.05],[.31,.11],[.34,.17]]) part(RB(w,.05,w*.78,.012), m.gun, torso, 0,y,0);
+    const chest = G(torso,0,.2,0);
+    part(RB(.74,.42,.38,.03), m.enamel, chest, 0,.2,0);
+    part(RB(.78,.08,.4,.02), m.chrome, chest, 0,.38,0);
+    for (let i=0;i<3;i++) part(RB(.4,.03,.02,.008), m.chrome, chest, 0,.1+i*.05,.195);
+    for (const s of [1,-1]){
+      part(new THREE.CylinderGeometry(.055,.055,.03,28), m.gold, chest, s*.22,.29,.19, Math.PI/2,0,0);
+      part(new THREE.CylinderGeometry(.038,.038,.04,28), m.lamp, chest, s*.22,.29,.195, Math.PI/2,0,0);
+      part(new THREE.CylinderGeometry(.03,.03,.16,14), m.chrome, chest, s*.12,.42,-.25);
+    }
+    part(RB(.42,.3,.12,.02), m.gun, chest, 0,.24,-.23);
+    part(RB(.15,.08,.15,.02), m.gun, chest, 0,.46,0);
+    const head = G(chest,0,.49,0); j.head = head;
+    part(RB(.3,.24,.3,.025), m.enamel, head, 0,.13,0);
+    part(RB(.31,.04,.31,.01), m.chrome, head, 0,.2,0);
+    part(RB(.26,.1,.06,.015), m.chrome, head, 0,.05,.13);
+    for (let i=0;i<4;i++) part(RB(.012,.06,.02,.004), m.gun, head, -.06+i*.04,.05,.162);
+    part(RB(.23,.042,.02,.008), m.eye, head, 0,.145,.155);
+    for (const s of [1,-1]) part(RB(.04,.11,.13,.01), m.gun, head, s*.165,.12,0);
+    part(new THREE.CylinderGeometry(.012,.012,.16,8), m.chrome, head, 0,.33,-.05);
+    part(new THREE.TorusGeometry(.04,.008,8,24), m.chrome, head, 0,.39,-.05);
+    part(new THREE.SphereGeometry(.022,12,10), m.lamp, head, 0,.42,-.05);
+    for (const s of [1,-1]){
+      const sh = G(chest, s*.45,.3,0);
+      part(RB(.28,.2,.3,.03), m.enamel, sh, s*.05,.05,0);
+      part(RB(.285,.035,.305,.01), m.chrome, sh, s*.05,.12,0);
+      for (const [y,z] of [[-.02,.1],[-.02,-.1],[.08,.1],[.08,-.1]]) part(new THREE.SphereGeometry(.014,8,6), m.chrome, sh, s*.192,y-.03,z);
+      const fl = part(new THREE.PlaneGeometry(.13,.078), m.flag, sh, s*.194,.04,0, 0,s*Math.PI/2,0); fl.castShadow = false;
+      part(RB(.12,.3,.12,.02), m.gun, sh, 0,-.17,0);
+      const el = G(sh,0,-.34,0);
+      part(new THREE.CylinderGeometry(.07,.07,.15,18), m.chrome, el, 0,0,0, 0,0,Math.PI/2);
+      part(RB(.2,.3,.2,.025), m.enamel, el, 0,-.19,0);
+      for (const y of [-.1,-.26]) part(RB(.205,.03,.205,.008), m.chrome, el, 0,y,0);
+      const fi = G(el,0,-.42,0);
+      part(RB(.19,.16,.19,.03), m.gun, fi);
+      part(RB(.2,.05,.2,.012), m.chrome, fi, 0,-.08,0);
+      if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; }
+    }
+  }
+  /* design 1, "Round": domed shoulders, chest lamp, angled eyes, head crest, twin antennas */
+  buildRound(body){
+    const m = this.m, j = this.j;
     const hips = G(body); j.hips = hips;
     part(RB(.46,.17,.28,.05), m.gun, hips, 0,-.02,0);
     part(RB(.5,.06,.31,.025), m.gold, hips, 0,.07,0);
@@ -435,7 +505,8 @@ class Robot {
   }
 }
 
-const R = [ new Robot(0, -.62, 1, 0, 'MX'), new Robot(1, .62, -1, 1, 'CA') ];
+const MODELS = ['Round','Square'];
+const R = [ new Robot(0, -.62, 1, 0, 'MX', 0), new Robot(1, .62, -1, 1, 'CA', 1) ];
 const [A, B] = R;
 
 /* ---------- effects ---------- */
@@ -528,12 +599,15 @@ const sfx = { ctx:null, on:true, noise:null, out:null,
 const names = ['Player 1','Player 2'];
 function hud(){
   R.forEach((r,i) => { const s = i ? 'B' : 'A';
-    $('#flag'+s).src = flagURL[r.country]; $('#meta'+s).textContent = `${PAINTS[r.paint][0]} · ${COUNTRIES[r.country].name}`;
+    $('#flag'+s).src = flagURL[r.country]; $('#meta'+s).textContent = `${MODELS[r.model]} · ${PAINTS[r.paint][0]} · ${COUNTRIES[r.country].name}`;
     const bar = $('#hp'+s); bar.style.width = Math.max(0,r.health) + '%'; bar.classList.toggle('low', r.health < 30); });
   rimA.color.set(PAINTS[A.paint][1]); rimB.color.set(PAINTS[B.paint][1]);
   padMats[0].color.set(PAINTS[A.paint][1]); padMats[1].color.set(PAINTS[B.paint][1]);
 }
 function buildPaintUI(){
+  R.forEach((r,i) => { const s = i ? 'B' : 'A', md = $('#md'+s);
+    MODELS.forEach((n,mi) => { const b = document.createElement('button'); b.className='fl'; b.id=`md${s}${mi}`; b.textContent = n; b.setAttribute('aria-label', `${n} robot for ${names[i]}`); b.setAttribute('aria-pressed', mi===r.model);
+      b.onclick = () => { if (r.model !== mi){ r.setModel(mi); sfx.unlock(); startSpar(true); } md.querySelectorAll('.fl').forEach((x,xi) => x.setAttribute('aria-pressed', xi===mi)); hud(); }; md.appendChild(b); }); });
   R.forEach((r,i) => { const s = i ? 'B' : 'A', sw = $('#sw'+s), fl = $('#fl'+s);
     PAINTS.forEach(([n,c],pi) => { const b = document.createElement('button'); b.className='sw'; b.id=`sw${s}${pi}`; b.style.background=c; b.setAttribute('aria-label', `${n} paint for ${names[i]}`); b.setAttribute('aria-pressed', pi===r.paint);
       b.onclick = () => { r.setPaint(pi); sw.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi===pi)); hud(); }; sw.appendChild(b); });
