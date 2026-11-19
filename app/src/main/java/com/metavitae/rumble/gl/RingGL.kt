@@ -72,6 +72,11 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     @Volatile var ko: IntArray? = null                 // winner, loser, head, from R.ko
     @Volatile var entrance = false
     @Volatile var homeView = false                     // the arena with no fight (between fights)
+    /** First person (founder, Nov 19: the lessons must be seen from your robot's eyes): the camera sits in your
+     *  robot's head looking at the other robot, in Rumble's arena (no camera picture), on both phones. */
+    @Volatile var firstPerson = false
+    private var fpOn = false
+    private val fpEye = FloatArray(3); private val fpLook = FloatArray(3); private var fpFresh = true
 
     // ---- what is drawn
     private val ring = Ring(face)
@@ -161,17 +166,22 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         lastDraw = System.nanoTime()
         val now = System.nanoTime(); val dt = ((now - last) / 1e9f).coerceIn(0f, .05f); last = now; t = (now - t0) / 1e9f; lastDt = dt
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        if (ar) { if (!arFrame()) { tracking = false; return }; tracking = true }
-        else spaceCamera()
-        if (phase != Phase.PLACED) { drawAim(); return }
+        fpOn = firstPerson && phase == Phase.PLACED
+        bots[0].head.visible = !fpOn
+        if (fpOn) { tracking = true; fpCamera(dt) }
+        else { fpFresh = true
+            if (ar) { if (!arFrame()) { tracking = false; return }; tracking = true }
+            else spaceCamera()
+            if (phase != Phase.PLACED) { drawAim(); return } }
+        val inAr = ar && !fpOn
 
         // the ring's place in the world: AR = the anchor, turned to face you, at its real size; space = the middle
-        val s = if (ar) sizeM / ring.RING else 1f
-        val rise = if (ar) ((t - placedAt) / 1.2f).coerceIn(0f, 1f) else 1f
+        val s = if (inAr) sizeM / ring.RING else 1f
+        val rise = if (inAr) ((t - placedAt) / 1.2f).coerceIn(0f, 1f) else 1f
         Matrix.setIdentityM(base, 0)
-        if (ar) { val p = anchor!!.pose; Matrix.translateM(base, 0, p.tx(), p.ty(), p.tz()); Matrix.rotateM(base, 0, ringYaw, 0f, 1f, 0f) }
+        if (inAr) { val p = anchor!!.pose; Matrix.translateM(base, 0, p.tx(), p.ty(), p.tz()); Matrix.rotateM(base, 0, ringYaw, 0f, 1f, 0f) }
         Matrix.scaleM(base, 0, s, s * (.2f + .8f * ease(rise)), s); Matrix.translateM(base, 0, 0f, .3f, 0f)
-        if (!ar) drawArena()
+        if (!inAr) drawArena()
         stepFight(dt)
         // what pushes the ropes: heads, bodies, hips and fists
         ring.spheres.clear(); val o = FloatArray(3)
@@ -252,6 +262,20 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
     }
 
+    /** your robot's eyes: a little behind and above its head (so your own fists show), looking at the other's head */
+    private fun fpCamera(dt: Float) {
+        val o = FloatArray(3); val q = FloatArray(3); bots[0].head.pos(o); bots[1].head.pos(q)
+        var fx = q[0] - o[0]; var fz = q[2] - o[2]; val l = sqrt(fx * fx + fz * fz).coerceAtLeast(.01f); fx /= l; fz /= l
+        val ex = o[0] - fx * .32f; val ey = o[1] + .3f + .16f; val ez = o[2] - fz * .32f      // +.3 = the ring's lift in base
+        val k = if (fpFresh) 1f else 1 - exp(-dt / .14f); if (o[0] != 0f || o[1] != 0f) fpFresh = false   // snap until the robots have been placed once
+        fpEye[0] += (ex - fpEye[0]) * k; fpEye[1] += (ey - fpEye[1]) * k; fpEye[2] += (ez - fpEye[2]) * k
+        fpLook[0] += (q[0] - fpLook[0]) * k; fpLook[1] += (q[1] + .3f - .05f - fpLook[1]) * k; fpLook[2] += (q[2] - fpLook[2]) * k
+        eye[0] = fpEye[0]; eye[1] = fpEye[1]; eye[2] = fpEye[2]
+        Matrix.setLookAtM(viewM, 0, eye[0], eye[1], eye[2], fpLook[0], fpLook[1], fpLook[2], 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, 52f, w / h.toFloat().coerceAtLeast(1f), .05f, 80f)
+        Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
+    }
+
     // ------------------------------------------------------------------ the fight, drawn
     private fun stepFight(dt: Float) {
         val run = runner
@@ -313,7 +337,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glEnable(GLES20.GL_CULL_FACE); GLES20.glCullFace(GLES20.GL_BACK)
         // soft shadows first (the table / mat), then the solid things
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false)
-        if (ar) shadowAt(0f, -.299f, 0f, 3.4f, .45f)
+        if (ar && !fpOn) shadowAt(0f, -.299f, 0f, 3.4f, .45f)
         for (b in bots) { val o = FloatArray(3); b.hips.pos(o); shadowAt(o[0], .004f, o[2], if (b.rag != null) .9f else .42f, .5f) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(Shade.lit); setLights()
@@ -346,7 +370,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glUniform3f(Shade.u(p, "uKeyCol"), 1.6f, 1.5f, 1.35f)
         val a = looks[0].enamel; val b = looks[1].enamel
         GLES20.glUniform3f(Shade.u(p, "uRimA"), a.r * a.r, a.g * a.g, a.b * a.b); GLES20.glUniform3f(Shade.u(p, "uRimB"), b.r * b.r, b.g * b.g, b.b * b.b)
-        GLES20.glUniform1f(Shade.u(p, "uExp"), 1.05f); GLES20.glUniform1f(Shade.u(p, "uDark"), if (ar) 0f else 1f)
+        GLES20.glUniform1f(Shade.u(p, "uExp"), 1.05f); GLES20.glUniform1f(Shade.u(p, "uDark"), if (ar && !fpOn) 0f else 1f)
     }
     private fun drawNode(n: Node, b: Robot) {
         if (!n.visible) return

@@ -143,20 +143,20 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun start(level: Int, demo: Boolean, seed: Double) {
             runner?.stop()
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
-            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null }
+            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
         }
         /** The training ring: the same fight, a sparring robot that waits for the lessons, nobody can be knocked out. */
         @JavascriptInterface fun startTraining(seed: Double) {
             runner?.stop()
             runner = FightRunner(seed.toLong(), 1, false, { p -> js("R.s($p)") }, { f -> ko(f) }, training = true)
-            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null }
-            Diary.write(this@GameActivity, "TRAINING start")
+            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = true }
+            Diary.write(this@GameActivity, "TRAINING start, first person view")
         }
         @JavascriptInterface fun spar(move: String) { runner?.sparring?.ask = move }
         @JavascriptInterface fun speed(x: Double) { runner?.speed = x }
         @JavascriptInterface fun go() { ringGl?.entrance = false; runner?.start() }
-        @JavascriptInterface fun stop() { runner?.stop(); runner = null }
+        @JavascriptInterface fun stop() { runner?.stop(); runner = null; ringGl?.firstPerson = false }
         @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p }
         /** Thumbs: J/H = jab/haymaker with hand 0/1 and head 0/1, R = let go, G1/G0 = guard on/off, SL/SR = lean. */
         @JavascriptInterface fun cmd(code: String) {
