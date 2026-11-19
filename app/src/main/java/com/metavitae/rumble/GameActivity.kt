@@ -44,6 +44,8 @@ class GameActivity : ComponentActivity() {
     private var arWanted = false
     /** a watcher always gets the arena (space) view: it is the audience's picture for a TV */
     @Volatile private var watchSpace = false
+    /** the joining phone's ring sets itself (no tap) */
+    @Volatile private var autoRing = false
     /** two phones (host, fighting guest or watcher), null when playing alone */
     @Volatile private var duel: Duel? = null
     private var duelWant: (() -> Unit)? = null
@@ -152,7 +154,7 @@ class GameActivity : ComponentActivity() {
     }
     private fun attach(r: RingGL, kind: String) {
         duel?.takeIf { it.role != Duel.Kind.HOST }?.let { d -> d.remote.nativeEvents = r.events; r.runner = d.remote }
-        r.autoOrbit = watchSpace
+        r.autoOrbit = watchSpace; r.autoSet = autoRing
         ringGl = r; root.addView(r.view, 0, FrameLayout.LayoutParams(-1, -1)); web.setBackgroundColor(Color.TRANSPARENT)
         js("R.arState('$kind','')"); web.removeCallbacks(aimTick); web.post(aimTick)
     }
@@ -176,17 +178,18 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun nWin(w: Int) { ringGl?.winPose(w) }
         /** Start a fight: level 0..2, demo = computer drives the player's robot too. The page calls go() after the bell. */
         /** Two phones: open the lobby as host / fight / watch, with this phone's robot looks and name. */
-        @JavascriptInterface fun duelOpen(kind: String, model: Int, paint: Int, country: String, name: String) { runOnUiThread {
+        @JavascriptInterface fun arAuto(on: Boolean) { autoRing = on; ringGl?.autoSet = on }
+        @JavascriptInterface fun duelOpen(kind: String, model: Int, paint: Int, country: String, name: String, ringCm: Int) { runOnUiThread {
             duel?.stop()
             val k = when (kind) { "host" -> Duel.Kind.HOST; "watch" -> Duel.Kind.WATCH; else -> Duel.Kind.FIGHT }
-            val d = Duel(this@GameActivity, k, Duel.Looks(model, paint, country, name), duelUi); duel = d
+            val d = Duel(this@GameActivity, k, Duel.Looks(model, paint, country, name), duelUi, ringCm); duel = d
             watchSpace = k == Duel.Kind.WATCH
             Diary.write(this@GameActivity, "DUEL open as ${k.name.lowercase()} (${android.os.Build.MODEL})")
             val miss = com.kithe.link.Health.missingPermissions(this@GameActivity)
             if (miss.isEmpty()) d.start() else { duelWant = { d.start() }; askLink.launch(miss.toTypedArray()) }
         } }
         @JavascriptInterface fun duelReady(r: Boolean) { duel?.ready = r }
-        @JavascriptInterface fun duelClose() { runOnUiThread { duel?.stop(); duel = null; watchSpace = false; ringGl?.runner = runner } }
+        @JavascriptInterface fun duelClose() { runOnUiThread { duel?.stop(); duel = null; watchSpace = false; autoRing = false; ringGl?.runner = runner } }
         @JavascriptInterface fun start(level: Int, demo: Boolean, seed: Double) {
             runner?.stop()
             val d = duel

@@ -941,6 +941,7 @@ function buildHome(){
 }
 function goHome(){
   if (training) stopTraining();
+  $('#arFight').hidden = false; if (AND && AND.arAuto) AND.arAuto(false);
   if (duelRole) duelLeave();
   $('#againBtn').hidden = false; names[0] = 'You'; names[1] = 'Computer';
   if (AND) try { AND.stop(); } catch(e){}
@@ -1235,12 +1236,19 @@ let afterPlace = 'fight';
 const wantTraining = () => !store.get('trainingDone', false);
 /* ---------- two phones (Nov 19): host / join / watch, over Kithe Link. The host runs the fight; the guest fights from its
    own ring (it sees itself as robot 0); watchers get the arena view circling by itself (the audience picture for a TV). */
-let duelRole = null, duelLobbyData = null, duelOn = false;
+let duelRole = null, duelLobbyData = null, duelOn = false, duelAuto = false;
+/* the joining phone (founder, Nov 19, route 1): as soon as the host is found, its ring places itself on the first
+   table it sees, at the host's ring size; no tap. Move ring stays there if it lands badly. */
+function duelAutoRing(h){ if (duelAuto || duelRole !== 'fight' || mode !== 'home') return; duelAuto = true;
+  if (h.ring > 0){ ar.ringW = Math.min(60, Math.max(.25, h.ring / 100)); }
+  diary(`DUEL ring sets itself at the host's size ${fmtSize(ar.ringW)}`);
+  $('#duelSheet').hidden = true; afterPlace = 'duelWait'; if (AND){ if (AND.arAuto) AND.arAuto(true); openArPlacement(); } }
 const duelName = () => `${choice.country} ${MODELS[choice.model]}`;
 function openDuel(){ S('r_click', .4); $('#duelSheet').hidden = false; $('#duelPick').hidden = false; $('#duelActs').hidden = true; $('#duelList').innerHTML = '';
   $('#duelText').textContent = 'One phone hosts the fight, the other phone joins it and fights from its own ring. More phones can watch: that is the picture for a TV.'; }
 function duelPick(role){ S('r_click', .4); duelRole = role; duelOn = false;
-  if (AND && AND.duelOpen) AND.duelOpen(role, choice.model, choice.paint, choice.country, duelName());
+  duelAuto = false;
+  if (AND && AND.duelOpen) AND.duelOpen(role, choice.model, choice.paint, choice.country, duelName(), Math.round(ar.ringW * 100));
   $('#duelPick').hidden = true; $('#duelActs').hidden = false; $('#dGo').disabled = true;
   $('#dGo').textContent = role === 'host' ? 'Fight!' : 'Place my ring';
   $('#duelText').textContent = role === 'host' ? 'Waiting for the other phone: on it, tap Two phones, then Join a fight.' : 'Looking for the host phone…';
@@ -1254,16 +1262,19 @@ Object.assign(window.R, {
     if (duelRole === 'host'){ const f = duelFighter(); $('#dGo').disabled = !f;
       $('#duelText').textContent = f ? `${f.name} is ready${via}. Tap Fight! and place your ring.` : (j.peers.some(p => p.kind === 'P') ? `The other phone is placing its ring${via}…` : 'Waiting for the other phone: on it, tap Two phones, then Join a fight.'); }
     else { const h = j.peers.find(p => p.kind === 'H'); $('#dGo').disabled = !h;
-      $('#duelText').textContent = h ? `Found ${h.name}${via}. ${duelRole === 'watch' ? 'Tap Watch to open the arena.' : 'Place your ring, then the host starts the fight.'}` : 'Looking for the host phone… (both phones on the same Wi-Fi, or Bluetooth on)';
+      $('#duelText').textContent = h ? `Found ${h.name}${via}. ${duelRole === 'watch' ? 'Tap Watch to open the arena.' : 'Your ring sets itself on the table…'}` : 'Looking for the host phone… (both phones on the same Wi-Fi, or Bluetooth on)';
+      if (h && duelRole === 'fight') setTimeout(() => duelAutoRing(h), 900);
       if (duelRole === 'watch') $('#dGo').textContent = 'Watch'; } },
   duelGo(o){ // a fight starts on the host
     A.setModel(o.me.m); A.setPaint(o.me.p); A.setCountry(o.me.c); Bot.setModel(o.opp.m); Bot.setPaint(o.opp.p); Bot.setCountry(o.opp.c);
     names[0] = o.watch ? o.me.n : 'You'; names[1] = o.opp.n; $('#nameA').textContent = names[0]; $('#nameB').textContent = names[1];
-    $('#duelSheet').hidden = true; $('#arHint').hidden = true; startFight({ remote:true, watch:o.watch }); },
+    $('#duelSheet').hidden = true; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight({ remote:true, watch:o.watch }); },
   duelNote(t){ if (!$('#duelSheet').hidden) $('#duelText').textContent = t; else R.nSay(t); diary('DUEL note: ' + t); },
 });
 function duelWaiting(){ if (AND && AND.duelReady) AND.duelReady(true); mode = 'duelwait';
-  $('#arHint').hidden = false; $('#arHint').textContent = duelRole === 'watch' ? 'Watching: the fight shows here when the host starts it.' : 'Ring set. Waiting for the host phone to start the fight…'; $('#arBar').hidden = true; }
+  $('#arHint').hidden = false; $('#arHint').textContent = duelRole === 'watch' ? 'Watching: the fight shows here when the host starts it.' : 'Ring set. Waiting for the host phone to start the fight… (Move ring if it landed badly)';
+  // the joining phone keeps Move ring; nothing else to press
+  $('#arBar').hidden = duelRole === 'watch'; $('#arFight').hidden = true; $('#arSet').hidden = true; $('#arMove').hidden = false; }
 function afterPlaced(){ if (afterPlace === 'train') startTraining(); else if (afterPlace === 'duelWait') duelWaiting(); else startFight(); }
 $('#duelBtn').onclick = openDuel;
 $('#dBack').onclick = () => { S('r_click', .3); $('#duelSheet').hidden = true; };
@@ -1391,6 +1402,11 @@ function openNative(){
 function sendLooks(){ if (!NATIVE) return; [A, Bot].forEach((r, i) => AND.looks(i, r.model, hex(PAINTS[r.paint][1]), r.country)); }
 Object.assign(window.R, {
   nAim(phase, onSurface, tracking){ if (!nativeOn) return; nPhase = phase;
+    if (duelAuto && afterPlace === 'duelWait'){
+      // the ring set itself: go on to waiting by itself; if Move ring is tapped while waiting, it sets itself again
+      if (mode === 'arplace' && phase === 'PLACED' && tracking && !duelAuto.timer){ duelAuto = { timer: setTimeout(() => { if (mode === 'arplace') afterPlaced(); duelAuto = true; }, 1300) }; }
+      if (mode === 'duelwait' && phase !== 'PLACED'){ mode = 'arplace'; if (AND.duelReady) AND.duelReady(false); if (AND.arAuto) AND.arAuto(true); $('#arBar').hidden = false; }
+    }
     if (mode === 'arplace'){
       const placed = phase === 'PLACED'; ar.placed = placed;
       $('#arSet').disabled = phase !== 'AIM'; $('#arSet').hidden = placed; $('#arMove').hidden = !placed; $('#arFight').disabled = !placed || !tracking;

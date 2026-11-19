@@ -18,10 +18,10 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * Messages (first byte): L lobby hello, G go (start the fight), S picture (snap + events), C a guest's command,
  * K knockout, Q leaving. The fighting guest sees itself as robot 0 (its picture is mirrored here).
  */
-class Duel(private val ctx: Context, val role: Kind, private val me: Looks, private val ui: Ui) {
+class Duel(private val ctx: Context, val role: Kind, private val me: Looks, private val ui: Ui, private val ringCm: Int = 45) {
     enum class Kind { HOST, FIGHT, WATCH }
     data class Looks(val model: Int, val paint: Int, val country: String, val name: String)
-    data class Peer(val id: Long, val kind: Char, val ready: Boolean, val looks: Looks, var seen: Long)
+    data class Peer(val id: Long, val kind: Char, val ready: Boolean, val looks: Looks, var seen: Long, val ringCm: Int = 0)
     interface Ui {
         fun lobby(json: String)
         /** a fight starts: [mine] = this phone's robot 0, [other] = robot 1; watch = no thumbs */
@@ -86,9 +86,9 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
 
     private fun sendHello() {
         val n = me.name.toByteArray()
-        val b = ByteBuffer.allocate(1 + 1 + 1 + 1 + 4 + 2 + n.size)
+        val b = ByteBuffer.allocate(1 + 1 + 1 + 1 + 4 + 2 + 4 + n.size)
         b.put('L'.code.toByte()).put(when (role) { Kind.HOST -> 'H'; Kind.FIGHT -> 'P'; Kind.WATCH -> 'W' }.code.toByte())
-            .put(if (ready) 1 else 0).put(me.model.toByte()).putInt(me.paint).put(me.country.padEnd(2).take(2).toByteArray()).put(n)
+            .put(if (ready) 1 else 0).put(me.model.toByte()).putInt(me.paint).put(me.country.padEnd(2).take(2).toByteArray()).putInt(ringCm).put(n)
         link?.send(b.array())
     }
 
@@ -96,7 +96,7 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
         val now = SystemClock.elapsedRealtime()
         val list = synchronized(peers) { peers.values.removeAll { now - it.seen > 6000 }; peers.values.toList() }
         val sb = StringBuilder("{\"role\":\"${role.name.lowercase()}\",\"via\":${org.json.JSONObject.quote(via)},\"peers\":[")
-        list.forEachIndexed { i, p -> if (i > 0) sb.append(','); sb.append("{\"name\":${org.json.JSONObject.quote(p.looks.name)},\"kind\":\"${p.kind}\",\"ready\":${p.ready},\"m\":${p.looks.model},\"p\":${p.looks.paint},\"c\":${org.json.JSONObject.quote(p.looks.country)}}") }
+        list.forEachIndexed { i, p -> if (i > 0) sb.append(','); sb.append("{\"name\":${org.json.JSONObject.quote(p.looks.name)},\"kind\":\"${p.kind}\",\"ready\":${p.ready},\"m\":${p.looks.model},\"p\":${p.looks.paint},\"c\":${org.json.JSONObject.quote(p.looks.country)},\"ring\":${p.ringCm}}") }
         sb.append("]}")
         ui.lobby(sb.toString())
     }
@@ -154,11 +154,11 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
         when (b.get().toInt().toChar()) {
             'L' -> {
                 val kind = b.get().toInt().toChar(); val rdy = b.get().toInt() == 1; val model = b.get().toInt(); val paint = b.int
-                val cc = ByteArray(2).also { b.get(it) }; val name = String(p, b.position(), p.size - b.position())
+                val cc = ByteArray(2).also { b.get(it) }; val ring = b.int; val name = String(p, b.position(), p.size - b.position())
                 if (kind == 'H' && role != Kind.HOST) { hostId = from; via = v.title }
                 if (role == Kind.HOST && kind == 'H') return                 // another host: not ours
                 if (role != Kind.HOST && kind != 'H') return                 // guests only care about the host
-                synchronized(peers) { peers[from] = Peer(from, kind, rdy, Looks(model, paint, String(cc).trim(), name), SystemClock.elapsedRealtime()) }
+                synchronized(peers) { peers[from] = Peer(from, kind, rdy, Looks(model, paint, String(cc).trim(), name), SystemClock.elapsedRealtime(), ring) }
             }
             'C' -> {
                 if (role != Kind.HOST || from != fighter()?.id) return

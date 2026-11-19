@@ -77,6 +77,8 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     @Volatile var firstPerson = false
     /** watching (the audience's picture for a TV): the view circles the ring slowly by itself */
     @Volatile var autoOrbit = false
+    /** two phones, the joining phone (founder, Nov 19): the ring sets itself on the first surface it finds */
+    @Volatile var autoSet = false
     private var fpOn = false
     private val fpEye = FloatArray(3); private val fpLook = FloatArray(3); private var fpFresh = true
 
@@ -245,6 +247,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 aimOnSurface = hr != null
                 if (hr == null && instantAllowed) hr = frame.hitTestInstantPlacement(cx, cy, .7f).firstOrNull()
                 aimPose = hr?.hitPose?.let { floatArrayOf(it.tx(), it.ty(), it.tz()) }
+                if (autoSet && hr != null && (aimOnSurface || instantAllowed)) { setRequest = true; autoSet = false }
                 if (setRequest) { setRequest = false
                     if (hr != null) { anchor?.detach(); anchor = hr.createAnchor(); ringYaw = yawFacingYou(); placedAt = t; phase = Phase.PLACED }
                     else say("The + is not on a surface yet. Aim at the table and move slowly.") }
