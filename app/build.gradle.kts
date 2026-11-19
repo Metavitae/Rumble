@@ -10,8 +10,8 @@ android {
         applicationId = "com.metavitae.rumble"
         minSdk = 29
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.4.2"
+        versionCode = 7
+        versionName = "0.5.0"
     }
     // Test-only key (not a release key) kept in the repo so every CI build installs over the last one.
     signingConfigs {

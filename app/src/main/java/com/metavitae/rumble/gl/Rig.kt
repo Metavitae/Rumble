@@ -339,14 +339,18 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
     }
 
     /** The picture of this robot from the fight's state (the same as the 3D page did): what it is doing and for how long. */
-    fun driveFrom(st: Int, el: Float, hand: Int, head: Boolean, heavy: Boolean, slip: Int, dir: Int) {
+    fun driveFrom(st: Int, el: Float, hand: Int, head: Boolean, heavy: Boolean, slip: Int, dir: Int, tell: Float = 0f, tellCode: Int = 0) {
         val mm = if (hand == 1) "M" else ""
         when (st) {
             1 -> if (heavy) { drive = "cock$mm"; driveW = (el / .4f).coerceIn(0f, 1f) } else { drive = (if (head) "jabH" else "jabB") + mm; driveW = (el / .1f).coerceIn(0f, 1f) }
             2 -> if (heavy) { drive = (if (head) "hayH" else "hayB") + mm; driveW = if (el < .06f) 1f else 1 - ease((el - .06f) / .3f) } else { drive = (if (head) "jabH" else "jabB") + mm; driveW = 1 - ease(el / .16f) }
             3 -> { drive = "block"; driveW = 1f }
             4 -> { drive = "stun"; driveW = .85f + .15f * sin(el * 18) }
-            else -> if (slip > 0) { drive = if (dir < 0) "leanL" else "leanR"; driveW = 1f } else drive = null
+            else -> if (slip > 0) { drive = if (dir < 0) "leanL" else "leanR"; driveW = 1f }
+                // the tell: the fist that will punch is pulled back (all the way for a haymaker, half for a jab)
+                // (a jab of hand 0 is the left arm = the mirrored cock; a haymaker of hand 0 is the right arm = cock, as in WINDUP)
+                else if (tell > 0f) { val hv = (tellCode and 4) != 0; val h1 = (tellCode and 1) == 1; drive = "cock" + (if (hv == h1) "M" else ""); driveW = ease(tell.coerceIn(0f, 1f)) * (if ((tellCode and 4) != 0) 1f else .6f) }
+                else drive = null
         }
     }
 

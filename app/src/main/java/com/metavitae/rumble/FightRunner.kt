@@ -6,6 +6,7 @@ import com.metavitae.rumble.engine.Driver
 import com.metavitae.rumble.engine.Fight
 import com.metavitae.rumble.engine.Looks
 import com.metavitae.rumble.engine.Fighter
+import com.metavitae.rumble.engine.Rival
 import com.metavitae.rumble.engine.Rules
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -60,12 +61,15 @@ class FightRunner(
     @Volatile var snapNs = 0L
     /** punches that landed or were blocked, for the native picture's sparks */
     var nativeEvents: java.util.concurrent.ConcurrentLinkedQueue<IntArray>? = null
+    /** the computer opponent (not in training): its tell is drawn by the native picture */
+    var rival: Rival? = null; private set
     @Volatile private var running = true
     private var sentEvents = 0
     private val thread: Thread
 
     init {
         val cpu = if (training) sparring else computer(seed + 101, level)
+        rival = cpu as? Rival
         val me: Driver = if (demo) computer(seed + 7, 1) else thumbs
         fight = Fight(seed, Looks("You", 0, Looks.Country.MX), Looks("Computer", 0, Looks.Country.CA), me, cpu)
         thread = Thread({ loop() }, "rumble-fight")
@@ -86,7 +90,8 @@ class FightRunner(
             // training: nobody can be knocked out, and the sparring robot never tires
             if (training) { fight.f[0].health = Rules.HEALTH; fight.f[1].health = Rules.HEALTH; fight.f[1].energy = Rules.ENERGY }
             next += (tickNs / speed.coerceIn(0.1, 1.0)).toLong()
-            snap = IntArray(22).also { a -> a[0] = fight.tick; a[1] = fight.phase.ordinal
+            snap = IntArray(25).also { a -> a[0] = fight.tick; a[1] = fight.phase.ordinal
+                rival?.let { r -> a[22] = r.tellLeft; a[23] = r.tellTotal; a[24] = r.tellCode }
                 for (i in 0..1) { val x = fight.f[i]; val o = 2 + i * 10
                     a[o] = x.health; a[o + 1] = x.energy; a[o + 2] = x.state.ordinal; a[o + 3] = x.timer; a[o + 4] = x.hand; a[o + 5] = if (x.head) 1 else 0
                     a[o + 6] = if (x.heavy) 1 else 0; a[o + 7] = x.slipTicks; a[o + 8] = x.slipDir; a[o + 9] = x.lastHitTaken } }
@@ -124,12 +129,9 @@ class FightRunner(
     }
 
     companion object {
-        /** Three computer fighters: 0 easy, 1 normal, 2 hard (only how often it punches, reacts, swings big). */
-        fun computer(seed: Long, level: Int): Driver = when (level) {
-            0 -> ComputerFighter(seed, 10, 18, 25)
-            2 -> ComputerFighter(seed, 40, 72, 35)
-            else -> ComputerFighter(seed, 22, 42, 30)
-        }
+        /** The real computer opponents (founder, Nov 19): 0 easy, 1 normal, 2 hard. They tell every punch first,
+         *  leave openings after their combos, and react like a person (see engine Rival). */
+        fun computer(seed: Long, level: Int): Driver = Rival(seed, Rival.Level.of(level))
 
         /** Lab: many computer-vs-computer fights, worked out as fast as possible. */
         fun labFights(n: Int): String {

@@ -170,7 +170,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         bots[0].head.visible = !fpOn
         if (fpOn) { tracking = true; fpCamera(dt) }
         else { fpFresh = true
-            if (ar) { if (!arFrame()) { tracking = false; return }; tracking = true }
+            if (ar) { if (!arFrame()) { lostRoom(true); tracking = false; return }; lostRoom(false); tracking = true }
             else spaceCamera()
             if (phase != Phase.PLACED) { drawAim(); return } }
         val inAr = ar && !fpOn
@@ -188,6 +188,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         for (b in bots) { b.head.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1] + .13f, o[2], .2f)); ring.spheres.add(floatArrayOf(o[0], o[1] - .3f, o[2], .33f))
             b.hips.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .26f)); b.fiL.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)); b.fiR.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)) }
         ring.step(dt)
+        if (inAr) insideCheck() else { ghost[0] = false; ghost[1] = false }
         stepSparks(dt)
         drawScene()
     }
@@ -262,6 +263,36 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
     }
 
+    // ---- the phone inside a robot (founder, Nov 19: "I got stuck within my robot's geometry and could never see the ring again")
+    private val ghost = BooleanArray(2)
+    private var insideSince = -1f; private var lastSay = -10f; private var wasInside = -1
+    private var lostSince = -1f; private var lostLogged = false
+    private var uAlphaNow = 1f
+    private fun diary(line: String) { val c = a; Thread { com.metavitae.rumble.Diary.write(c, line) }.start() }
+    /** in AR the phone is the camera: when it walks into a robot, that robot turns see-through and a "step back" shows */
+    private fun insideCheck() {
+        val inv = FloatArray(16); Matrix.invertM(inv, 0, base, 0)
+        val e = floatArrayOf(eye[0], eye[1], eye[2], 1f); val l = FloatArray(4); Matrix.multiplyMV(l, 0, inv, 0, e, 0)
+        var inside = -1
+        for (i in 0..1) { val b = bots[i]; val o = FloatArray(3); var near = false
+            b.head.pos(o); if (d2(l, o[0], o[1] + .13f, o[2]) < .34f * .34f || d2(l, o[0], o[1] - .3f, o[2]) < .5f * .5f) near = true
+            b.hips.pos(o); if (d2(l, o[0], o[1], o[2]) < .42f * .42f) near = true
+            ghost[i] = near; if (near && inside < 0) inside = i }
+        if (inside >= 0) {
+            if (insideSince < 0) insideSince = t
+            if (wasInside != inside) { wasInside = inside; diary("VIEW the phone went inside ${if (inside == 0) "your" else "the computer's"} robot (ring ${"%.1f".format(java.util.Locale.US, sizeM)} m)") }
+            if (t - lastSay > 4f) { lastSay = t; say("You are inside a robot: step back to see the ring.") }
+        } else if (wasInside >= 0) { diary("VIEW the phone came out of the robot after ${"%.1f".format(java.util.Locale.US, t - insideSince)} s"); wasInside = -1; insideSince = -1f }
+    }
+    private fun d2(l: FloatArray, x: Float, y: Float, z: Float): Float { val dx = l[0] - x; val dy = l[1] - y; val dz = l[2] - z; return dx * dx + dy * dy + dz * dz }
+    /** Google AR losing the room (the picture stops while the fight goes on): written in the diary after 1 s */
+    private fun lostRoom(lost: Boolean) {
+        if (phase != Phase.PLACED) { lostSince = -1f; return }
+        if (lost) { if (lostSince < 0) lostSince = t
+            if (!lostLogged && t - lostSince > 1f) { lostLogged = true; diary("VIEW Google AR lost the room (fight goes on)"); say("The camera lost the room: point it at the ring and move slowly.") } }
+        else { if (lostLogged) diary("VIEW Google AR found the room again after ${"%.1f".format(java.util.Locale.US, t - lostSince)} s"); lostLogged = false; lostSince = -1f }
+    }
+
     /** your robot's eyes: a little behind and above its head (so your own fists show), looking at the other's head */
     private fun fpCamera(dt: Float) {
         val o = FloatArray(3); val q = FloatArray(3); bots[0].head.pos(o); bots[1].head.pos(q)
@@ -286,7 +317,10 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             for (i in 0..1) { val o = 2 + i * 10; val st = snap[o + 2]
                 if (prevSt[i][2] != st || (st == 1 && prevSt[i][6] != snap[o + 6])) startTick[i] = snap[0] - snap[o + 3]
                 for (k in 0 until 10) prevSt[i][k] = snap[o + k]
-                bots[i].driveFrom(st, max(0f, (tick - startTick[i]) / 60f), snap[o + 4], snap[o + 5] == 1, snap[o + 6] == 1, snap[o + 7], snap[o + 8])
+                // the computer's TELL (robot 1): it pulls the fist back before every punch, and that fist glows
+                val tl = if (i == 1 && snap.size >= 25 && snap[23] > 0 && snap[22] > 0) 1f - snap[22] / snap[23].toFloat() else 0f
+                bots[i].driveFrom(st, max(0f, (tick - startTick[i]) / 60f), snap[o + 4], snap[o + 5] == 1, snap[o + 6] == 1, snap[o + 7], snap[o + 8], tl, if (i == 1 && snap.size >= 25) snap[24] else 0)
+                if (tl > 0f) tellGlow(bots[i], snap[24], tl)
                 // pieces come off at 75%, 50% and 25% health (looks only)
                 val hp = snap[o]; val want = when { hp <= 250 -> 3; hp <= 500 -> 2; hp <= 750 -> 1; else -> 0 }
                 while (bots[i].lostStage < want) { bots[i].lostStage++; breakOff(bots[i], bots[i].lostStage) } }
@@ -299,6 +333,14 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         for (i in 0..1) recoil[i] *= exp(-5 * dt)
         for (b in bots) b.update(dt, t)
         stepPieces(dt)
+    }
+    private var glowT = 0f
+    /** a small hot flash on the telling fist, faster and bigger as the punch comes (orange = haymaker, white = jab) */
+    private fun tellGlow(b: Robot, code: Int, p: Float) {
+        glowT -= lastDt; if (glowT > 0f) return; glowT = .09f - .05f * p
+        val heavy = (code and 4) != 0; val h1 = (code and 1) == 1
+        val f = FloatArray(3); (if (heavy != h1) b.fiR else b.fiL).pos(f)   // the same arm the tell pulls back
+        puffs.add(floatArrayOf(f[0], f[1], f[2], 0f, .16f, (if (heavy) .34f else .22f) * (.6f + .6f * p), if (heavy) 1f else 2f))
     }
     private fun onEvent(e: IntArray) {   // tick, type, by, to, hand, head, heavy, dmg
         val type = e[1]; val to = e[3].coerceIn(0, 1); val tgt = bots[to]; val p = FloatArray(3)
@@ -344,10 +386,14 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         for (p in ring.parts) drawPart(p, base, null)
         val seg = FloatArray(16)
         for (r in ring.ropes) for (i in 0 until r.pts.size - 1) { ring.segment(r.pts[i], r.pts[i + 1], seg); Matrix.multiplyMM(mm, 0, base, 0, seg, 0); drawMesh(ring.ropeMesh, ring.rope, mm) }
-        for (b in bots) drawNode(b.root, b)
+        for ((i, b) in bots.withIndex()) if (!ghost[i]) drawNode(b.root, b)
         val pm = FloatArray(16)
         for (pc in pieces) { Matrix.setIdentityM(pm, 0); Matrix.translateM(pm, 0, pc.x, pc.y, pc.z); if (pc.ang != 0f) Matrix.rotateM(pm, 0, pc.ang, pc.ax, pc.ay, pc.az)
             Matrix.multiplyMM(tmp, 0, pm, 0, pc.rot, 0); Matrix.multiplyMM(mm, 0, base, 0, tmp, 0); drawMesh(pc.mesh, pc.mat, mm) }
+        // a robot the phone is inside: see-through, drawn last
+        if (ghost[0] || ghost[1]) { GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false)
+            uAlphaNow = .22f; for ((i, b) in bots.withIndex()) if (ghost[i]) drawNode(b.root, b); uAlphaNow = 1f
+            GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND) }
         drawPuffs()
         // sparks: glowing points
         if (sparks.isNotEmpty()) {
@@ -387,7 +433,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glUniformMatrix4fv(Shade.u(p, "uMVP"), 1, false, mvp, 0); GLES20.glUniformMatrix4fv(Shade.u(p, "uM"), 1, false, model, 0)
         GLES20.glUniform3f(Shade.u(p, "uCol"), m.r, m.g, m.b); GLES20.glUniform1f(Shade.u(p, "uMetal"), m.metal); GLES20.glUniform1f(Shade.u(p, "uRough"), m.rough); GLES20.glUniform1f(Shade.u(p, "uCoat"), m.coat)
         val g = m.glow; if (g != null) GLES20.glUniform3f(Shade.u(p, "uGlow"), g[0] * m.glowK, g[1] * m.glowK, g[2] * m.glowK) else GLES20.glUniform3f(Shade.u(p, "uGlow"), 0f, 0f, 0f)
-        GLES20.glUniform1f(Shade.u(p, "uAlpha"), 1f)
+        GLES20.glUniform1f(Shade.u(p, "uAlpha"), uAlphaNow)
         val tx = m.tex; if (tx != null) { tx.bind(0); GLES20.glUniform1i(Shade.u(p, "uTex"), 0); GLES20.glUniform1f(Shade.u(p, "uUseTex"), 1f) } else GLES20.glUniform1f(Shade.u(p, "uUseTex"), 0f)
         // thin cards (flags, mat) are seen from both sides
         if (tx != null) GLES20.glDisable(GLES20.GL_CULL_FACE) else GLES20.glEnable(GLES20.GL_CULL_FACE)
@@ -474,11 +520,12 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         fun n3(o: Int) { val l = sqrt(inv[o] * inv[o] + inv[o + 1] * inv[o + 1] + inv[o + 2] * inv[o + 2]).coerceAtLeast(1e-6f); inv[o] /= l; inv[o + 1] /= l; inv[o + 2] /= l }
         n3(0); n3(4); n3(8)
         for (q in puffs) { val age = (q[3] / q[4]).coerceIn(0f, 1f); if (q[3] < 0) continue
-            val size = q[5] * (if (q[6] == 1f) .4f + age * 1.4f else .4f + age)
+            val size = q[5] * (if (q[6] >= 1f) .4f + age * 1.4f else .4f + age)
             val model = floatArrayOf(inv[0] * size, inv[1] * size, inv[2] * size, 0f, inv[4] * size, inv[5] * size, inv[6] * size, 0f, inv[8], inv[9], inv[10], 0f, q[0], q[1], q[2], 1f)
             Matrix.multiplyMM(mm, 0, base, 0, model, 0); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
             GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 1f)
             if (q[6] == 1f) { GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); val a = 1 - age; GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), 1f, .85f, .5f, a) }
+            else if (q[6] == 2f) { GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); val a = 1 - age; GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .75f, .9f, 1f, a) }
             else { GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); val a = .45f * (1 - age) * min(1f, age * 6); GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .72f, .74f, .8f, a) }
             pl.bind(aP, -1, aT); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pl.count); off(aP, -1, aT) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)

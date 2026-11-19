@@ -1331,7 +1331,10 @@ Object.assign(window.R, {
         : phase === 'AIM' ? (onSurface ? 'Put the + where the ring goes, then press Set ring (two fingers change its size)' : 'Aim the + at the table (it turns green on a surface)')
         : 'Ring set. Two fingers make it bigger or smaller. Then Fight!';
     } else $('#arLost').hidden = tracking || mode === 'home'; },
-  nSay(msg){ if (mode === 'arplace') $('#arHint').textContent = msg; },
+  nSay(msg){ if (mode === 'arplace'){ $('#arHint').textContent = msg; return; }
+    // during a fight (phone inside a robot, camera lost the room): the hint line under the thumbs, for 3.5 s
+    const h = $('#hint'); if (!h._orig) h._orig = h.textContent; h.textContent = msg; h.style.opacity = 1;
+    clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = h._orig; h.style.opacity = 0; }, 3500); },
   nLanded(){ if (mode !== 'film' || !nativeOn) return; S('r_fall1', 1); setTimeout(nativeWin, 800); },
 });
 function nativeKO(r){

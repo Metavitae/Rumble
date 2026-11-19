@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /** Plain checks of the fight rules. Run with: java ... Tests (exits 1 if any check fails). */
 public final class Tests {
@@ -38,6 +39,65 @@ public final class Tests {
         Fight f = new Fight(7, RED, BLUE, a, b);
         for (int i = 0; i < ticks && !f.over(); i++) f.step();
         return f;
+    }
+
+    /** A simulated person who learned the lessons: sees the Rival's tell after a human reaction time, defends some of the time, hits openings. */
+    static final class Reader implements Driver {
+        final Random r; final int seeP, react; final Rival rv;
+        int decidedFor = -1; boolean defend; int guardFor; int hold; int wait;
+        Reader(long seed, Rival rv, int seeP, int react) { r = new Random(seed); this.rv = rv; this.seeP = seeP; this.react = react; }
+        public void commands(Fight f, int me, List<Command> out) {
+            Fighter s = f.f[me], o = f.other(me);
+            if (s.state == Fighter.State.WINDUP && s.heavy) { if (--hold <= 0) out.add(Command.release()); return; }
+            if (s.state == Fighter.State.GUARD) { if (--guardFor <= 0) out.add(Command.guard(false)); return; }
+            if (!s.free()) return;
+            // the tell: seen after `react` ticks; decide once per tell
+            int shown = rv.tellTotal - rv.tellLeft;
+            boolean threat = rv.tellLeft > 0 || (o.state == Fighter.State.WINDUP);
+            if (rv.tellLeft > 0 && shown >= react) {
+                if (decidedFor != rv.tellTotal * 1000 + f.tick / 200) { decidedFor = rv.tellTotal * 1000 + f.tick / 200; defend = r.nextInt(100) < seeP; }
+                if (defend) { boolean head = (rv.tellCode & 2) != 0; if (head && r.nextBoolean() && s.energy > 200 && rv.tellLeft < 6) { out.add(Command.slip(r.nextBoolean())); defend = false; }
+                    else if (!head || !r.nextBoolean()) { out.add(Command.guard(true)); guardFor = rv.tellLeft + (((rv.tellCode & 4) != 0) ? 40 : 18); defend = false; } return; }
+            }
+            // the lesson's counter: its haymaker winding up = punch into it
+            if (o.state == Fighter.State.WINDUP && o.heavy && o.timer >= react - 6 && s.energy > Rules.COST_JAB && r.nextInt(100) < seeP) { out.add(Command.jab(r.nextInt(2), true)); wait = 10; return; }
+            if (wait > 0) { wait--; return; }
+            // openings: the rival stands with no tell and no guard
+            boolean open = o.state == Fighter.State.RECOVER || (o.free() && rv.tellLeft == 0) || o.state == Fighter.State.STUN;
+            if (open && s.energy > 250 && r.nextInt(100) < 25) {
+                boolean longOpen = o.state == Fighter.State.STUN || (o.state == Fighter.State.RECOVER && o.heavy && o.timer < 4);
+                if (longOpen && s.energy > 400 && r.nextInt(100) < seeP) { out.add(Command.hay(1, true)); hold = Rules.HAY_MIN_WINDUP; }
+                else out.add(Command.jab(r.nextInt(2), r.nextInt(100) < 50));
+                wait = 22 + r.nextInt(24);
+            } else if (rv.tellLeft > 0 && rv.tellLeft < react && !defend && r.nextInt(100) < 2 && s.energy > 200) out.add(Command.jab(r.nextInt(2), true));   // panic punch
+        }
+    }
+    /** A simulated person who does not know the game yet: taps about twice a second, no reading, sometimes guards */
+    static final class Tapper implements Driver {
+        final Random r; int wait, hold, guardFor;
+        Tapper(long seed) { r = new Random(seed); }
+        public void commands(Fight f, int me, List<Command> out) {
+            Fighter s = f.f[me];
+            if (s.state == Fighter.State.WINDUP && s.heavy) { if (--hold <= 0) out.add(Command.release()); return; }
+            if (s.state == Fighter.State.GUARD) { if (--guardFor <= 0) out.add(Command.guard(false)); return; }
+            if (wait-- > 0) return; wait = 20 + r.nextInt(26);
+            int k = r.nextInt(100);
+            if (k < 8) { out.add(Command.guard(true)); guardFor = 30; }
+            else if (k < 30) { out.add(Command.hay(1, r.nextBoolean())); hold = 30; }
+            else out.add(Command.jab(r.nextInt(2), r.nextInt(100) < 40));
+        }
+    }
+
+    /** win rate (percent) of a simulated person against a Rival level, over n fights */
+    static int winRate(Rival.Level lv, int who, int n) {
+        int wins = 0;
+        for (int k = 0; k < n; k++) {
+            long seed = 9000 + k; Rival rv = new Rival(seed + 101, lv);
+            Driver p = who < 0 ? new Tapper(seed * 5) : new Reader(seed * 3 + who, rv, who == 0 ? 35 : 60, who == 0 ? 22 : 17);
+            Fight.Result r = new Fight(seed, RED, BLUE, p, rv).run(LIMIT);
+            if (r != null && r.winner == 0) wins++;
+        }
+        return wins * 100 / n;
     }
 
     public static void main(String[] args) throws Exception {
@@ -203,6 +263,36 @@ public final class Tests {
             int pct = winsA * 1000 / N;
             check("two equal computer fighters win about half each (4000 fights)", pct >= 470 && pct <= 530, "robot A won " + pct / 10.0 + "%");
             out.add("BALANCE robot A " + pct / 10.0 + "% / robot B " + (1000 - pct) / 10.0 + "% over " + N + " fights");
+        }
+
+        // ---- the real computer opponents (Rival): tells, openings, levels a person can learn ----
+        {
+            boolean told = true; int ended = 0; final int N = 300;
+            for (Rival.Level lv : Rival.Level.values()) for (int k = 0; k < N; k++) {
+                Rival rv = new Rival(500 + k, lv);
+                Fight f = new Fight(500 + k, RED, BLUE, new Tapper(k), rv);
+                // every jab the Rival throws in a quiet moment comes after a tell that lasted at least its follow-up time
+                int quietJabs = 0, toldJabs = 0, last = 0;
+                while (!f.over() && f.tick < LIMIT) { int before = rv.tellTotal; int left = rv.tellLeft; f.step();
+                    if (f.f[1].state == Fighter.State.WINDUP && f.f[1].timer == 0 && !f.f[1].heavy && f.other(1).state != Fighter.State.WINDUP) {
+                        quietJabs++; if (before >= lv.follow && left <= 1) toldJabs++; } }
+                if (f.over()) ended++;
+                if (quietJabs > 0 && toldJabs * 100 < quietJabs * 80) told = false;
+            }
+            check("every fight against Easy, Normal and Hard ends (900 fights)", ended == 3 * N, ended + " ended");
+            check("the opponents tell their punches first (at least 8 in 10 of their jabs)", told, "");
+            Rival a = new Rival(42, Rival.Level.NORMAL), b = new Rival(42, Rival.Level.NORMAL);
+            Fight.Result r1 = new Fight(42, RED, BLUE, new Tapper(1), a).run(LIMIT), r2 = new Fight(42, RED, BLUE, new Tapper(1), b).run(LIMIT);
+            check("an opponent fights the same way every replay", r1.tick == r2.tick && r1.winner == r2.winner, r1 + " / " + r2);
+            int n = 600;
+            int tapE = winRate(Rival.Level.EASY, -1, n), tapN = winRate(Rival.Level.NORMAL, -1, n), tapH = winRate(Rival.Level.HARD, -1, n);
+            int rdN = winRate(Rival.Level.NORMAL, 1, n), rdH = winRate(Rival.Level.HARD, 1, n);
+            check("someone new to the game wins most fights on Easy", tapE >= 70, tapE + "%");
+            check("Normal is hard for someone new, but not hopeless (15-55%)", tapN >= 15 && tapN <= 55, tapN + "%");
+            check("someone who reads the tells wins Normal much more (+25 points or more)", rdN >= tapN + 25, rdN + "% vs " + tapN + "%");
+            check("the levels go up in order (Easy > Normal > Hard) for someone new", tapE > tapN && tapN > tapH, tapE + " > " + tapN + " > " + tapH);
+            check("Hard still rewards reading the tells", rdH > tapH + 15, rdH + "% vs " + tapH + "%");
+            out.add("OPPONENTS someone new: Easy " + tapE + "%, Normal " + tapN + "%, Hard " + tapH + "%; reads the tells: Normal " + rdN + "%, Hard " + rdH + "%");
         }
 
         // ---- packet size (paper design check for Nightlife) ----
