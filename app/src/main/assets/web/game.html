@@ -1400,7 +1400,7 @@ function openNative(){
   $('#home').hidden = true; mode = 'arplace'; orbit = false; nativeOn = true; ar.on = true; ar.placed = false;
   $('#stage').style.visibility = 'hidden'; document.documentElement.classList.add('ar');
   $('#arHint').hidden = false; $('#arHint').textContent = 'Starting the camera…'; $('#arBar').hidden = false;
-  $('#arFight').disabled = true; $('#arFight').textContent = afterPlace === 'train' ? 'Train!' : 'Fight!'; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
+  $('#arFight').disabled = true; $('#arFight').textContent = afterPlace === 'train' ? 'Train!' : afterPlace === 'duelWait' ? 'Ready' : 'Fight!'; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
   AND.arStart(); AND.arSize(ar.ringW);
 }
 function sendLooks(){ if (!NATIVE) return; [A, Bot].forEach((r, i) => AND.looks(i, r.model, hex(PAINTS[r.paint][1]), r.country)); }
