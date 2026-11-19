@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Kithe presents Rumble</title>
+<title>Kithe presents Rivets &amp; Ropes</title>
 <style>
   @font-face{font-family:'Bungee';src:url(bungee.woff2) format('woff2');font-display:block}
   html,body{margin:0;height:100%;background:#120c2a;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
@@ -20,19 +20,22 @@
 <script src="three.min.js"></script>
 <script>
 'use strict';
-/* Rumble's Kithe opening (CC, 2026-11-18; the Classic Casino / Marblation pattern: three.js 3D, plays at every open,
+/* Rivets & Ropes' Kithe opening (renamed from Rumble, founder Nov 19; Vegas-style arena, founder Nov 19:
+   "let's see the ring on it in an Arena like Vegas": a wide shot of a packed arena first, the camera flies down to the ring).
+   Rumble's Kithe opening (CC, 2026-11-18; the Classic Casino / Marblation pattern: three.js 3D, plays at every open,
    tap skips, happy tune on real instruments). About 9.3 s, light for the POCO: no transmission, no blur, no post effects.
    0.4 s  Kithe's K spins in above a boxing ring, under a warm arena sky
    2.6 s  KITHE PRESENTS; the K folds away
    3.9 s  the bell rings twice, the spotlights come on, the funk band starts
    4.3 s  two metal robot fists (red and blue) fly in and clash in the middle: sparks
-   5.7 s  RUMBLE slams down letter by letter, each with a metal hit; the fists rise either side
+   5.7 s  RIVETS & ROPES slams down letter by letter, each with a metal hit; the fists rise either side
    7.6 s  the last brass hit and the crash; confetti */
 const Q = new URLSearchParams(location.search);
 const MUTE = Q.get('mute') === '1', CALM = Q.get('calm') === '1';
 const END = 9.3;
 const AT = Q.has('at') ? parseFloat(Q.get('at')) : (CALM ? 8.6 : -1);
 const B = window.Kithe || { note(){}, done(){}, skip(){}, stats(){} };
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -41,8 +44,9 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 document.getElementById('all').prepend(renderer.domElement);
 const scene = new THREE.Scene();
 { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, '#2a1a6e'); g.addColorStop(.42, '#b33a8c'); g.addColorStop(.7, '#ff9a5a'); g.addColorStop(1, '#ffd98a'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  g.addColorStop(0, '#040208'); g.addColorStop(.45, '#120a2a'); g.addColorStop(.8, '#2a1145'); g.addColorStop(1, '#3d1650'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; scene.background = t; }
+scene.fog = new THREE.Fog('#160c2c', 9, 34);
 const ASPECT = () => innerWidth / innerHeight;
 const FIT = () => Math.max(1, 1.5 / ASPECT());
 const cam = new THREE.PerspectiveCamera(40, ASPECT(), 0.05, 60);
@@ -73,11 +77,60 @@ const padCols = ['#e0303a', '#2c62d8', '#f4efe4', '#f4efe4'];
 for (const y of [.4, .72, 1.04]) for (const [x, z, ry] of [[0, RH, 0], [0, -RH, 0], [RH, 0, Math.PI / 2], [-RH, 0, Math.PI / 2]]) {
   const r = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, RW, 8), ropeM); r.position.set(x, y, z); r.rotation.set(0, ry, Math.PI / 2); scene.add(r); }
 
+/* ---------- the Vegas arena: a packed bowl of stands, neon rings, marquee bulbs, camera flashes, a hanging jumbotron ---------- */
+const arena = new THREE.Group(); scene.add(arena);
+{ const fl = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.MeshLambertMaterial({ color: '#0e0818' })); fl.rotation.x = -Math.PI / 2; fl.position.y = -.31; arena.add(fl); }
+// the crowd: a stepped bowl (lathe) wearing a painted crowd (heads and shirts), lit by itself so it reads in the dark
+// one tier = one row of seated people (heads, shoulders, a few arms up); the texture repeats round and up the bowl
+const crowdC = document.createElement('canvas'); crowdC.width = 256; crowdC.height = 64;
+{ const g = crowdC.getContext('2d'); g.fillStyle = '#120c22'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#241a3a'; g.fillRect(0, 40, 256, 24);
+  const shirts = ['#6a3f9a', '#9a3060', '#305f9a', '#9a7a30', '#3f8a62', '#b03c3c', '#d8d0c2', '#3a3a5a', '#e07a2a'];
+  const skin = ['#e0b896', '#a8785a', '#6a4a36', '#f0cfb0', '#c89270'];
+  for (let i = 0; i < 16; i++) { const x = 8 + i * 16 + (rnd() - .5) * 3, y = 20 + (rnd() - .5) * 4;
+    g.fillStyle = shirts[Math.floor(rnd() * shirts.length)]; g.beginPath(); g.ellipse(x, y + 16, 7.5, 9, 0, Math.PI, 0); g.fill(); g.fillRect(x - 7.5, y + 16, 15, 10);
+    if (rnd() < .18) { g.fillRect(x + 4, y - 10, 3, 18); }                                // an arm up
+    g.fillStyle = skin[Math.floor(rnd() * skin.length)]; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
+    if (rnd() < .4) { g.fillStyle = ['#1a1010', '#3a2618', '#c8a040', '#101018'][Math.floor(rnd() * 4)]; g.beginPath(); g.arc(x, y - 2, 5.2, Math.PI, 0); g.fill(); } } }
+const crowdT = new THREE.CanvasTexture(crowdC); crowdT.encoding = THREE.sRGBEncoding; crowdT.wrapS = crowdT.wrapT = THREE.RepeatWrapping; crowdT.repeat.set(22, 9);
+const bowlPts = []; { let r = 5.4, y = -.3; bowlPts.push(new THREE.Vector2(r, y)); for (let k = 0; k < 9; k++) { y += .55; bowlPts.push(new THREE.Vector2(r, y)); r += .78; bowlPts.push(new THREE.Vector2(r, y)); } }
+const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlPts, 64), new THREE.MeshBasicMaterial({ map: crowdT, side: THREE.DoubleSide, color: '#9a90b8' })); arena.add(bowl);
+const RIM_R = bowlPts[bowlPts.length - 1].x, RIM_Y = bowlPts[bowlPts.length - 1].y;
+// neon: magenta round the top of the stands, cyan round the floor, a gold band in between
+const neon = (r, y, col, th) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, th, 6, 96), new THREE.MeshBasicMaterial({ color: col, fog: false })); m.rotation.x = Math.PI / 2; m.position.y = y; arena.add(m); return m; };
+const neonTop = neon(RIM_R, RIM_Y + .05, '#ff3fb4', .07), neonMid = neon(5.4 + .78 * 4.5, -.3 + .55 * 5, '#ffc53d', .035), neonLow = neon(5.35, .26, '#3de4ff', .045);
+// marquee bulbs round the ring apron, chasing like a Vegas sign
+const NB = 72, bulbPos = new Float32Array(NB * 3), bulbCol = new Float32Array(NB * 3);
+for (let i = 0; i < NB; i++) { const u = i / NB * 4, side = Math.floor(u), f = u - side, R = RH + .32, p = [[-R + 2 * R * f, R], [R, R - 2 * R * f], [R - 2 * R * f, -R], [-R, -R + 2 * R * f]][side]; bulbPos.set([p[0], -.05, p[1]], i * 3); }
+const bulbGeo = new THREE.BufferGeometry(); bulbGeo.setAttribute('position', new THREE.BufferAttribute(bulbPos, 3)); bulbGeo.setAttribute('color', new THREE.BufferAttribute(bulbCol, 3));
+const bulbs = new THREE.Points(bulbGeo, new THREE.PointsMaterial({ size: .09, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); arena.add(bulbs);
+// camera flashes in the crowd
+const NF = 260, flPos = new Float32Array(NF * 3), flCol = new Float32Array(NF * 3), flT = new Float32Array(NF);
+for (let i = 0; i < NF; i++) { const k = Math.floor(rnd() * 9), a = rnd() * Math.PI * 2, r = 5.4 + .78 * (k + .5) - .1, y = -.3 + .55 * (k + 1) + .25; flPos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3); flT[i] = rnd() * 4; }
+const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(flPos, 3)); flGeo.setAttribute('color', new THREE.BufferAttribute(flCol, 3));
+const flashes = new THREE.Points(flGeo, new THREE.PointsMaterial({ size: .16, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); arena.add(flashes);
+// the jumbotron hanging over the ring, four screens with the name
+const jumbo = new THREE.Group(); jumbo.position.y = 5.2; arena.add(jumbo);
+const jumboC = document.createElement('canvas'); jumboC.width = 512; jumboC.height = 256;
+const jumboT = new THREE.CanvasTexture(jumboC); jumboT.encoding = THREE.sRGBEncoding;
+function drawJumbo() { const g = jumboC.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 256); bg.addColorStop(0, '#2a0a3a'); bg.addColorStop(1, '#0a1a3a'); g.fillStyle = bg; g.fillRect(0, 0, 512, 256);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '64px Bungee, "Arial Black", sans-serif'; g.lineWidth = 8; g.strokeStyle = '#2a0f12';
+  const gold = g.createLinearGradient(0, 60, 0, 200); gold.addColorStop(0, '#fff3c4'); gold.addColorStop(.5, '#f3b630'); gold.addColorStop(1, '#d0781a'); g.fillStyle = gold;
+  g.strokeText('RIVETS', 256, 88); g.fillText('RIVETS', 256, 88); g.strokeText('& ROPES', 256, 168); g.fillText('& ROPES', 256, 168);
+  g.font = '22px Bungee, sans-serif'; g.fillStyle = '#ff7ad0'; g.fillText('TONIGHT · LIVE', 256, 228);
+  jumboT.needsUpdate = true; }
+{ const shell = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.15, 2.3), new THREE.MeshPhongMaterial({ color: '#1b1b26', shininess: 60 })); jumbo.add(shell);
+  const c = jumboC; const g = c.getContext('2d');
+  const t = jumboT;
+  for (let i = 0; i < 4; i++) { const sc = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.0), new THREE.MeshBasicMaterial({ map: t, fog: false })); const a = i * Math.PI / 2; sc.position.set(Math.sin(a) * 1.16, 0, Math.cos(a) * 1.16); sc.rotation.y = a; jumbo.add(sc); }
+  for (const y of [-.62, .62]) { const r = new THREE.Mesh(new THREE.BoxGeometry(2.36, .06, 2.36), new THREE.MeshBasicMaterial({ color: '#3de4ff', fog: false })); r.position.y = y; jumbo.add(r); }
+  for (const [x, z] of [[-.9, -.9], [.9, -.9], [.9, .9], [-.9, .9]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 4, 4), new THREE.MeshBasicMaterial({ color: '#555566' })); w.position.set(x, 2.6, z); jumbo.add(w); } }
+
 /* spotlight cones (soft, additive) */
 const cones = [];
 for (let i = 0; i < 3; i++) {
   const g = new THREE.ConeGeometry(1.1, 6, 24, 1, true); g.translate(0, -3, 0);
-  const m = new THREE.MeshBasicMaterial({ color: ['#ffe9b0', '#ff9ad0', '#9ad8ff'][i], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicMaterial({ color: ['#ffe9b0', '#ff7ad0', '#7ae4ff'][i], fog: false, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const c = new THREE.Mesh(g, m); c.position.set((i - 1) * 2.4, 6, -1.2); scene.add(c); cones.push(c); }
 
 /* ---------- Kithe's K: the same four extruded shapes as the Kithe 3D logo ---------- */
@@ -114,8 +167,8 @@ function fist(col, side) {
   g.visible = false; scene.add(g); return g; }
 const fistL = fist('#e0303a', 1), fistR = fist('#2c62d8', -1);
 
-/* ---------- RUMBLE: gold 70s letters ---------- */
-const WORD = 'RUMBLE', letters = [];
+/* ---------- RIVETS & ROPES: gold 70s letters, two lines ---------- */
+const LINES = ['RIVETS', '& ROPES'], WORD = LINES.join(''), letters = [];
 function letterTex(ch) { const c = document.createElement('canvas'); c.width = 160; c.height = 180; const x = c.getContext('2d');
   x.font = '130px Bungee, "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   x.fillStyle = 'rgba(40,10,20,.9)'; x.fillText(ch, 88, 104);
@@ -124,7 +177,6 @@ function letterTex(ch) { const c = document.createElement('canvas'); c.width = 1
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; }
 
 /* ---------- sparks at the clash, confetti at the end (one draw call each) ---------- */
-let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const NSP = 120, spPos = new Float32Array(NSP * 3), spVel = [];
 for (let i = 0; i < NSP; i++) { const a = rnd() * Math.PI * 2, e = (rnd() - .3) * 1.4, s = 2 + rnd() * 4; spVel.push([Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 1.5, Math.sin(a) * Math.cos(e) * s * .6]); }
 const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
@@ -134,7 +186,7 @@ const NCONF = 150, confPos = new Float32Array(NCONF * 3), confCol = new Float32A
 for (let i = 0; i < NCONF; i++) { const c = new THREE.Color(CONF_COLS[i % CONF_COLS.length]); confCol.set([c.r, c.g, c.b], i * 3); confVel.push([(rnd() - .5) * 4.4, 2.6 + rnd() * 2.6, (rnd() - .5) * 1.4]); }
 const confGeo = new THREE.BufferGeometry(); confGeo.setAttribute('position', new THREE.BufferAttribute(confPos, 3)); confGeo.setAttribute('color', new THREE.BufferAttribute(confCol, 3));
 const confetti = new THREE.Points(confGeo, new THREE.PointsMaterial({ size: 0.09, vertexColors: true })); confetti.visible = false; scene.add(confetti);
-const CLASH = 5.0, LET0 = 5.75, FINAL = 7.6;
+const CLASH = 5.0, LET0 = 5.75, LSTEP = .12, FINAL = 7.6;
 
 /* ---------- the tune: an original 70s funk-brass hit, 108 bpm in E minor, real instruments (CC0).
    The ring bell twice, then a drum groove (kick, snare, hats), a syncopated upright-bass riff, trumpet stabs;
@@ -154,7 +206,7 @@ N(3.9, 'r_bell1', 0, .7); N(4.25, 'r_bell1', 0, .6);
   N(S0 + 2 * BT, 'm_clap_1', 0, .35); N(S0 + 4 * BT, 'm_clap_1', 0, .35);
 }
 N(CLASH, 'r_slam0', 0, .95); N(CLASH, 'r_mhit2', 0, .7); N(CLASH - .02, 'r_swish3', 0, .5);
-[...WORD].forEach((ch, k) => N(LET0 + k * .22, ['r_mhit1', 'r_mhit3', 'r_mhit4', 'r_mhit5', 'r_mhit1', 'r_mhit3'][k], 0, .55));
+{ let k = 0; LINES.forEach(L => [...L].forEach(ch => { if (ch !== ' ') N(LET0 + k * LSTEP, ['r_mhit1', 'r_mhit3', 'r_mhit4', 'r_mhit5'][k % 4], 0, .5); k++; })); }
 N(FINAL, 'm_crash_1', 0, .6); N(FINAL, 'm_kick_1', 0, .8); N(FINAL, 'upbass', 40, .85);
 [64, 67, 71, 76].forEach(m => N(FINAL, 'trumpet', m, .42)); N(FINAL, 'sax', 71, .4); N(FINAL + .05, 'r_gong2', 0, .3);
 TUNE.sort((a, b) => a[0] - b[0]);
@@ -173,8 +225,15 @@ function frame(now) {
   const fit = FIT();
   const dIn = seg(t, 0, 3.4), dOut = seg(t, 5.4, 6.4);
   shake *= Math.exp(-dt * 8);
-  cam.position.set(Math.sin(t * .3) * .3 + (Math.random() - .5) * shake, 1.55 + .2 * dOut + (Math.random() - .5) * shake, (6.4 - 1.0 * dIn + 1.1 * dOut) * fit);
-  cam.lookAt(0, 1.15 + .4 * dOut, 0);
+  const wide = 1 - seg(t, 0, 3.3);           // the arena first: high and far, then down to the ring
+  cam.position.set(Math.sin(t * .3) * .3 + Math.sin(t * .5) * 2.2 * wide + (Math.random() - .5) * shake, 1.55 + .2 * dOut + 4.6 * wide + (Math.random() - .5) * shake, (6.4 - 1.0 * dIn + 1.1 * dOut) * fit + 6 * wide);
+  cam.lookAt(0, 1.15 + .4 * dOut + .9 * wide, 0);
+  // the arena alive: flashes pop in the crowd, marquee bulbs chase, neon breathes
+  for (let i = 0; i < NF; i++) { flT[i] -= dt; let v = 0; if (flT[i] < 0) { v = Math.max(0, 1 + flT[i] / .12); if (flT[i] < -.12) flT[i] = .6 + rnd() * 3.5; } flCol[i * 3] = flCol[i * 3 + 1] = flCol[i * 3 + 2] = v; }
+  flGeo.attributes.color.needsUpdate = true;
+  for (let i = 0; i < NB; i++) { const on = ((i + Math.floor(t * 12)) % 4) === 0 ? 1 : .22; bulbCol[i * 3] = on; bulbCol[i * 3 + 1] = .78 * on; bulbCol[i * 3 + 2] = .35 * on; }
+  bulbGeo.attributes.color.needsUpdate = true;
+  neonTop.material.color.setHSL(.89, 1, .55 + .08 * Math.sin(t * 3)); jumbo.rotation.y = t * .25;
 
   // the K
   const kIn = seg(t, 0.35, 2.3), kFold = seg(t, 3.45, 3.95);
@@ -200,7 +259,7 @@ function frame(now) {
     const after = t - CLASH;
     if (after > 0) { x = s * (.38 + .5 * Math.sin(Math.min(after, .5) / .5 * Math.PI / 2) * (1 - seg(t, 5.4, 6.2) * 0)); }
     const rise = seg(t, 5.45, 6.3);
-    x = lerp(x, s * 2.9, rise); y = lerp(y, 1.7, rise); rz = rise * s * -0.9;
+    x = lerp(x, s * 3.0, rise); y = lerp(y, 1.45, rise); rz = rise * s * -0.9;
     const bob = t > 6.3 ? Math.sin(t * 5.6 + (s > 0 ? 1 : 0)) * .05 : 0;
     f.position.set(x, y + bob, .3); f.rotation.set(0, 0, rz);
   }
@@ -209,14 +268,14 @@ function frame(now) {
   if (sparks.visible) { for (let i = 0; i < NSP; i++) { const v = spVel[i]; spPos[i * 3] = v[0] * st; spPos[i * 3 + 1] = 1.1 + v[1] * st - 4.9 * st * st; spPos[i * 3 + 2] = .3 + v[2] * st; } spGeo.attributes.position.needsUpdate = true; sparks.material.opacity = 1 - st / 1.2; }
   if (st > 0 && st < dt * 1.5 && AT < 0) shake = .25;
 
-  // RUMBLE
+  // RIVETS & ROPES (two lines)
   const hw = (cam.position.z) * Math.tan(20 * Math.PI / 180) * ASPECT();
-  const LW = Math.min(.78, 1.5 * hw / WORD.length);
+  const LW = Math.min(.62, 1.55 * hw / 7);
   for (const l of letters) {
     const tt = t - l.at; l.sp.visible = tt > 0; if (tt <= 0) continue;
     const drop = Math.min(1, tt / .16), pop = back(tt / .3);
-    const wave = t > FINAL ? Math.abs(Math.sin(t * 5 - l.i * .55)) * .06 : 0;
-    l.sp.position.set((l.i - (WORD.length - 1) / 2) * LW * .98, 2.05 + (1 - drop) * 1.6 + wave, .6);
+    const wave = t > FINAL ? Math.abs(Math.sin(t * 5 - l.i * .55)) * .05 : 0;
+    l.sp.position.set((l.col - (l.n - 1) / 2) * LW * .96, (l.line ? 1.72 : 2.42) + (1 - drop) * 1.6 + wave, .6);
     l.sp.scale.set(LW * pop, LW * 1.12 * pop, 1);
     l.sp.material.rotation = (l.i % 2 ? -.06 : .05) * (1 - Math.min(1, tt / .5)) + (l.i % 2 ? -.02 : .02);
     if (tt > 0 && tt < dt * 1.5 && AT < 0) shake = Math.max(shake, .07);
@@ -240,7 +299,9 @@ function leave(skipped) {
 }
 addEventListener('pointerdown', () => leave(true));
 function begin() {
-  [...WORD].forEach((ch, i) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(ch), transparent: true, depthTest: false })); sp.renderOrder = 10; sp.visible = false; scene.add(sp); letters.push({ sp, i, at: LET0 + i * .22 }); });
+  drawJumbo();
+  { let i = 0; LINES.forEach((L, line) => [...L].forEach((ch, col) => { if (ch !== ' ') { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(ch), transparent: true, depthTest: false, fog: false })); sp.renderOrder = 10; sp.visible = false; scene.add(sp);
+    letters.push({ sp, i, line, col, n: L.length, at: LET0 + i * LSTEP }); } i++; })); }
   t0 = last = performance.now();
   if (CALM) { requestAnimationFrame(() => frame(performance.now())); setTimeout(() => leave(false), 1800); }
   else requestAnimationFrame(frame);

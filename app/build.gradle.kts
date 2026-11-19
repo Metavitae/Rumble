@@ -10,8 +10,8 @@ android {
         applicationId = "com.metavitae.rumble"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 10
+        versionName = "0.6.0"
     }
     // Test-only key (not a release key) kept in the repo so every CI build installs over the last one.
     signingConfigs {
@@ -32,6 +32,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":kithe-link"))   // Kithe Link, copied from LinkLab (Nov 19); LinkLab itself is never edited from here
     implementation("androidx.activity:activity-ktx:1.9.0")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("com.google.ar:core:1.44.0")

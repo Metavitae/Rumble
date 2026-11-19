@@ -8,7 +8,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Rumble"
+        android:label="Rivets &amp; Ropes"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <!-- Google AR is optional: the 8T pins the ring to the real table; phones without it (POCO) use camera-lite -->

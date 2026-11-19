@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Rumble</title>
+<title>Rivets &amp; Ropes</title>
 <style>
 /* Layout: full-bleed 3D ring in landscape; Home = title left, choices panel right; Fight = cards top, thumbs below */
 @font-face{font-family:'Bungee';src:url(fonts/bungee.woff2) format('woff2');font-display:swap}
@@ -51,7 +51,7 @@ button{font:inherit;color:inherit}
 #home{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:18px;align-items:center;
   padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
 .brand{align-self:start;padding-top:6px}
-.logo{font-family:var(--display);font-size:clamp(44px,9vh,78px);line-height:.95;color:var(--gold);-webkit-text-stroke:2px var(--outline);text-shadow:5px 5px 0 var(--outline);letter-spacing:.02em;transform:skewX(-8deg);transform-origin:left}
+.logo{font-family:var(--display);font-size:clamp(34px,7.4vh,62px);line-height:.98;color:var(--gold);-webkit-text-stroke:2px var(--outline);text-shadow:5px 5px 0 var(--outline);letter-spacing:.02em;transform:skewX(-8deg);transform-origin:left}
 .by{margin-top:8px;font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:9px;max-height:100%;overflow:auto}
 .row{display:grid;grid-template-columns:78px minmax(0,1fr);align-items:center;gap:8px}
@@ -158,6 +158,11 @@ body.film .hud,body.film .thumbs{opacity:0}
 .vol input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p,60%),rgba(168,173,200,.28) var(--p,60%))}
 .vol input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--gold);border:3px solid var(--outline);box-shadow:0 2px 0 var(--outline)}
 .vol .volN{min-width:3ch;text-align:right;color:var(--ink);font-weight:700}
+.dlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.dlist li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(168,173,200,.28);border-radius:4px;font-family:var(--cond);font-weight:700;letter-spacing:.05em}
+.dlist li img{width:22px;height:15px;object-fit:cover;border-radius:2px}
+.dlist li .st{margin-left:auto;color:var(--muted);font-size:13px;text-transform:uppercase}
+.dlist li.on .st{color:var(--gold)}
 .credit{font-size:10px;opacity:.55;margin-top:6px;letter-spacing:.02em}
 #viewBtn{pointer-events:auto;margin:6px auto 0;display:block;font-size:12px;padding:3px 10px;min-height:26px}
 #hurt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,30,20,.65));transition:opacity .35s}
@@ -190,8 +195,8 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 
 <!-- Home -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.5</div>
-    <div class="foot"><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
+  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.6</div>
+    <div class="foot"><button class="btn ghost" id="duelBtn">Two phones</button><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
     <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volHome" aria-label="Music volume"><b class="volN"></b></label>
     <div class="credit">Fight music by Kevin MacLeod (incompetech.com), CC BY 4.0</div></div>
   <div class="panel">
@@ -243,6 +248,11 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 </div>
 
 <!-- Pause -->
+<div class="sheet" id="duelSheet" hidden><div class="box"><h2>Two phones</h2>
+  <p id="duelText">One phone hosts the fight, the other phone joins it and fights from its own ring. More phones can watch: that is the picture for a TV.</p>
+  <div class="acts" id="duelPick"><button class="btn ghost" id="dBack">Back</button><button class="btn" id="dWatch">Watch</button><button class="btn" id="dJoin">Join a fight</button><button class="btn gold" id="dHost">Host a fight</button></div>
+  <ul class="dlist" id="duelList"></ul>
+  <div class="acts" id="duelActs" hidden><button class="btn ghost" id="dLeave">Leave</button><button class="btn gold" id="dGo" disabled>Fight!</button></div></div></div>
 <div class="sheet" id="pause" hidden><div class="box"><h2>Paused</h2><p>The fight is stopped. Nothing moves until you go on.</p>
   <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volPause" aria-label="Music volume"><b class="volN"></b></label>
   <div class="acts"><button class="btn" id="quitBtn">Quit to Home</button><button class="btn gold" id="goOnBtn">Keep fighting</button></div></div></div>
@@ -387,7 +397,7 @@ function drawMat(){ const g = matCanvas.getContext('2d'), s = 1024; let k = 1;
   g.strokeStyle='rgba(244,240,230,.85)'; g.lineWidth=10; g.strokeRect(34,34,s-68,s-68);
   g.lineWidth=6; g.beginPath(); g.arc(s/2,s/2,190,0,Math.PI*2); g.stroke();
   g.strokeStyle='rgba(243,182,48,.75)'; g.lineWidth=3; for(let i=0;i<36;i++){ const a=i/36*Math.PI*2; g.beginPath(); g.moveTo(s/2+Math.cos(a)*205,s/2+Math.sin(a)*205); g.lineTo(s/2+Math.cos(a)*240,s/2+Math.sin(a)*240); g.stroke(); }
-  g.fillStyle='rgba(243,182,48,.92)'; g.font='96px Bungee, "Arial Black", sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('RUMBLE', s/2, s/2+6);
+  g.fillStyle='rgba(243,182,48,.92)'; g.font='66px Bungee, "Arial Black", sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('RIVETS', s/2, s/2-36); g.fillText('& ROPES', s/2, s/2+46);
   matTex.needsUpdate = true; }
 drawMat(); if (document.fonts) document.fonts.load('96px Bungee').then(drawMat).catch(()=>{});
 const mat = new THREE.Mesh(new THREE.PlaneGeometry(RING, RING), new THREE.MeshStandardMaterial({ map:matTex, roughness:.85 }));
@@ -799,7 +809,7 @@ const names = ['You','Computer'];
 function hudLooks(){
   ROBOTS.forEach((r,i) => { const s = i ? 'B' : 'A';
     $('#flag'+s).src = flagURL[r.country];
-    $('#meta'+s).textContent = i ? `${LEVELS[choice.level]} · ${COUNTRIES[r.country].name}` : `${MODELS[r.model]} · ${COUNTRIES[r.country].name}`; });
+    $('#meta'+s).textContent = (i && !duelRole) ? `${LEVELS[choice.level]} · ${COUNTRIES[r.country].name}` : `${MODELS[r.model]} · ${COUNTRIES[r.country].name}`; });
   rimA.color.set(PAINTS[A.paint][1]); rimB.color.set(PAINTS[Bot.paint][1]);
   padMats[0].color.set(PAINTS[A.paint][1]); padMats[1].color.set(PAINTS[Bot.paint][1]);
 }
@@ -931,6 +941,8 @@ function buildHome(){
 }
 function goHome(){
   if (training) stopTraining();
+  if (duelRole) duelLeave();
+  $('#againBtn').hidden = false; names[0] = 'You'; names[1] = 'Computer';
   if (AND) try { AND.stop(); } catch(e){}
   closeAr(); A.j.head.visible = true; camera.fov = 36; camera.updateProjectionMatrix();
   mode = 'home'; timeScale = 1; resetFightView();
@@ -943,13 +955,18 @@ function goHome(){
 
 /* ---------- the entrance (short; a tap skips to the bell) ---------- */
 let ent = null;
-function startFight(){
+let duelFight = null;   // null alone; {remote, watch} in a two-phone fight
+function startFight(opt){
   S('r_click', .4);
-  computerLooks(); hudLooks(); resetFightView();
-  $('#home').hidden = true; $('#hud').hidden = true; $('#thumbs').hidden = true;
+  duelFight = duelRole ? { remote: !!(opt && opt.remote), watch: !!(opt && opt.watch) } : null;
+  if (duelRole === 'host'){ const f = duelFighter() || (duelLobbyData?.peers || []).find(p => p.kind === 'P');
+    if (f){ Bot.setModel(f.m); Bot.setPaint(f.p); Bot.setCountry(f.c); names[1] = f.name; $('#nameB').textContent = f.name; } }
+  else if (!duelFight){ computerLooks(); names[0] = 'You'; names[1] = 'Computer'; $('#nameA').textContent = 'You'; $('#nameB').textContent = 'Computer'; }
+  hudLooks(); resetFightView();
+  $('#home').hidden = true; $('#hud').hidden = true; $('#thumbs').hidden = true; $('#result').hidden = true;
   mode = 'entrance'; orbit = false;
   const s = Math.floor(Math.random()*2147483647);
-  if (AND) AND.start(choice.level, false, s);
+  if (AND && !(duelFight && duelFight.remote)) AND.start(choice.level, false, s);
   if (nativeOn){ sendLooks(); AND.nEntrance(); }
   diary(`HOME fight pressed: robot ${MODELS[A.model]}, paint ${PAINTS[A.paint][0]}, ${A.country} vs ${MODELS[Bot.model]} ${PAINTS[Bot.paint][0]} ${Bot.country}, ${LEVELS[choice.level]}`);
   ROBOTS.forEach(r => { r.base = 'crouch'; r.cur = pose('crouch'); r.k = 5; r.bobAmp = .25; r.eye = r.eyeTarget = 0; r.apply(); });
@@ -965,7 +982,7 @@ function startFight(){
     [2.2,  () => { $('#titlecard').hidden = true; cut(...cB); }],
     [2.5,  () => { Bot.base = 'hero'; S('r_whirr1', .5, .9); glide(cB[0].clone().add(new THREE.Vector3(0,.35,-.15)), cB[1].clone().add(new THREE.Vector3(0,.25,0)), 1.1); }],
     [3.0,  () => { Bot.eyeTarget = 1; S('r_click', .5); Bot.j.head.localToWorld(v3.set(0,.15,.17)); flashAt(v3.clone(), .55, 0xffd640); }],
-    [3.1,  () => card(Bot, 1, `${LEVELS[choice.level]} · ${COUNTRIES[Bot.country].name}`)],
+    [3.1,  () => card(Bot, 1, `${duelRole ? MODELS[Bot.model] : LEVELS[choice.level]} · ${COUNTRIES[Bot.country].name}`)],
     [4.4,  () => toBell()],
   ]};
 }
@@ -974,7 +991,7 @@ function toBell(){
   ent = null; $('#titlecard').hidden = true;
   ROBOTS.forEach(r => { r.base = 'guard'; r.k = 12; r.bobAmp = 1; r.eyeTarget = 1; });
   glide(fightPos(), new THREE.Vector3(.05,1.2,0), .8);
-  $('#hud').hidden = false; $('#thumbs').hidden = false; $('#hint').style.opacity = 1;
+  $('#hud').hidden = false; $('#thumbs').hidden = !!(duelFight && duelFight.watch); $('#hint').style.opacity = 1;
   slam($('#fightCall'), true); S('r_bell1', .8); setTimeout(() => S('r_bell1', .7), 300);
   setTimeout(() => { $('#fightCall').hidden = true; ROBOTS.forEach(r => r.k = 30); }, 1000);
   setTimeout(() => { $('#hint').style.opacity = 0; }, 7000);
@@ -1216,7 +1233,45 @@ function runSound(){
 /* ---------- buttons ---------- */
 let afterPlace = 'fight';
 const wantTraining = () => !store.get('trainingDone', false);
-$('#fightBtn').onclick = () => { afterPlace = wantTraining() ? 'train' : 'fight'; if (AND) { S('r_click', .4); openArPlacement(); } else (afterPlace === 'train' ? startTraining() : startFight()); };
+/* ---------- two phones (Nov 19): host / join / watch, over Kithe Link. The host runs the fight; the guest fights from its
+   own ring (it sees itself as robot 0); watchers get the arena view circling by itself (the audience picture for a TV). */
+let duelRole = null, duelLobbyData = null, duelOn = false;
+const duelName = () => `${choice.country} ${MODELS[choice.model]}`;
+function openDuel(){ S('r_click', .4); $('#duelSheet').hidden = false; $('#duelPick').hidden = false; $('#duelActs').hidden = true; $('#duelList').innerHTML = '';
+  $('#duelText').textContent = 'One phone hosts the fight, the other phone joins it and fights from its own ring. More phones can watch: that is the picture for a TV.'; }
+function duelPick(role){ S('r_click', .4); duelRole = role; duelOn = false;
+  if (AND && AND.duelOpen) AND.duelOpen(role, choice.model, choice.paint, choice.country, duelName());
+  $('#duelPick').hidden = true; $('#duelActs').hidden = false; $('#dGo').disabled = true;
+  $('#dGo').textContent = role === 'host' ? 'Fight!' : 'Place my ring';
+  $('#duelText').textContent = role === 'host' ? 'Waiting for the other phone: on it, tap Two phones, then Join a fight.' : 'Looking for the host phone…';
+  diary(`DUEL picked ${role} as ${duelName()}`); }
+function duelLeave(){ if (AND && AND.duelClose) AND.duelClose(); duelRole = null; duelOn = false; $('#duelSheet').hidden = true; }
+function duelFighter(){ return (duelLobbyData?.peers || []).find(p => p.kind === 'P' && p.ready); }
+Object.assign(window.R, {
+  duelLobby(j){ duelLobbyData = j; if ($('#duelSheet').hidden) return;
+    const via = j.via ? ` · ${j.via}` : '';
+    $('#duelList').innerHTML = j.peers.map(p => `<li class="${p.ready ? 'on' : ''}">${flagURL[p.c] ? `<img alt="" src="${flagURL[p.c]}">` : ''}${p.name}<span class="st">${p.kind === 'H' ? 'host' : p.kind === 'W' ? 'watching' : (p.ready ? 'ready' : 'placing its ring')}</span></li>`).join('');
+    if (duelRole === 'host'){ const f = duelFighter(); $('#dGo').disabled = !f;
+      $('#duelText').textContent = f ? `${f.name} is ready${via}. Tap Fight! and place your ring.` : (j.peers.some(p => p.kind === 'P') ? `The other phone is placing its ring${via}…` : 'Waiting for the other phone: on it, tap Two phones, then Join a fight.'); }
+    else { const h = j.peers.find(p => p.kind === 'H'); $('#dGo').disabled = !h;
+      $('#duelText').textContent = h ? `Found ${h.name}${via}. ${duelRole === 'watch' ? 'Tap Watch to open the arena.' : 'Place your ring, then the host starts the fight.'}` : 'Looking for the host phone… (both phones on the same Wi-Fi, or Bluetooth on)';
+      if (duelRole === 'watch') $('#dGo').textContent = 'Watch'; } },
+  duelGo(o){ // a fight starts on the host
+    A.setModel(o.me.m); A.setPaint(o.me.p); A.setCountry(o.me.c); Bot.setModel(o.opp.m); Bot.setPaint(o.opp.p); Bot.setCountry(o.opp.c);
+    names[0] = o.watch ? o.me.n : 'You'; names[1] = o.opp.n; $('#nameA').textContent = names[0]; $('#nameB').textContent = names[1];
+    $('#duelSheet').hidden = true; $('#arHint').hidden = true; startFight({ remote:true, watch:o.watch }); },
+  duelNote(t){ if (!$('#duelSheet').hidden) $('#duelText').textContent = t; else R.nSay(t); diary('DUEL note: ' + t); },
+});
+function duelWaiting(){ if (AND && AND.duelReady) AND.duelReady(true); mode = 'duelwait';
+  $('#arHint').hidden = false; $('#arHint').textContent = duelRole === 'watch' ? 'Watching: the fight shows here when the host starts it.' : 'Ring set. Waiting for the host phone to start the fight…'; $('#arBar').hidden = true; }
+function afterPlaced(){ if (afterPlace === 'train') startTraining(); else if (afterPlace === 'duelWait') duelWaiting(); else startFight(); }
+$('#duelBtn').onclick = openDuel;
+$('#dBack').onclick = () => { S('r_click', .3); $('#duelSheet').hidden = true; };
+$('#dHost').onclick = () => duelPick('host'); $('#dJoin').onclick = () => duelPick('fight'); $('#dWatch').onclick = () => duelPick('watch');
+$('#dLeave').onclick = () => { S('r_click', .3); duelLeave(); };
+$('#dGo').onclick = () => { if ($('#dGo').disabled) return; S('r_click', .4); $('#duelSheet').hidden = true;
+  afterPlace = duelRole === 'host' ? 'duelHost' : 'duelWait'; if (AND) openArPlacement(); };
+$('#fightBtn').onclick = () => { afterPlace = wantTraining() ? 'train' : 'fight'; if (AND) { S('r_click', .4); openArPlacement(); } else (afterPlaced()); };
 $('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'free' : 'eyes'); };
 $('#howBtn').onclick = () => { afterPlace = 'train'; if (AND) { S('r_click', .4); openArPlacement(); } else startTraining(); };
 $('#cardsBtn').onclick = () => { S('r_click', .3); openTutorial(); };
@@ -1294,8 +1349,8 @@ function openArPlacement(){
 function closeAr(){ nativeOn = false; $('#stage').style.visibility = ''; if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
 Object.assign(window.R, {
   arState(kind, note){ ar.kind = kind;
-    if (NATIVE && kind === 'space'){ diary('NATIVE space view (no Google AR): turn the phone to look around the ring'); $('#arHint').hidden = true; $('#arBar').hidden = true; ar.placed = true; afterPlace === 'train' ? startTraining() : startFight(); return; }
-    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); afterPlace === 'train' ? startTraining() : startFight(); }, 1800); return; }
+    if (NATIVE && kind === 'space'){ diary('NATIVE space view (no Google AR): turn the phone to look around the ring'); $('#arHint').hidden = true; $('#arBar').hidden = true; ar.placed = true; afterPlaced(); return; }
+    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); afterPlaced(); }, 1800); return; }
     $('#arHint').textContent = kind === 'arcore' ? 'Point the phone at a table or the floor, move it a little, then tap where the ring goes'
       : 'Aim at the table top in front of you: the ring follows, then tap (this phone keeps the ring in place as it turns, not as it moves)';
     diary(`AR mode ${kind}${note ? ' ('+note+')' : ''}, ring ${fmtSize(ar.ringW)}`); },
@@ -1321,7 +1376,7 @@ $('#arSmaller').onclick = () => { S('r_click', .3); ar.ringW = Math.max(.25, +(a
 $('#arBigger').onclick = () => { S('r_click', .3); ar.ringW = Math.min(60, +(ar.ringW*1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); if (AND && AND.arSize) AND.arSize(ar.ringW); };
 $('#arMove').onclick = () => { S('r_click', .3); if (AND) AND.arClear(); };
 $('#arBack').onclick = () => { S('r_click', .3); closeAr(); goHome(); };
-$('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; afterPlace === 'train' ? startTraining() : startFight(); };
+$('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; afterPlaced(); };
 
 /* ---------- native mode (phones): placement the SSGP way, then the fight drawn natively ---------- */
 let nativeOn = false, nPhase = 'SEARCHING', nWinner = 0;
@@ -1362,7 +1417,8 @@ function nativeWin(){
   const r = film.r, w = ROBOTS[r.w]; mode = 'result'; AND.nWin(r.w);
   const el = $('#winner'), cols = COUNTRIES[w.country].colors;
   el.querySelector('.band').style.setProperty('--stripes', `linear-gradient(90deg,transparent,${cols.map((c,i)=>`${c} ${10+i*80/cols.length}%,${c} ${10+(i+1)*80/cols.length}%`).join(',')},transparent)`);
-  $('#wTop').textContent = 'Winner'; $('#wName').textContent = r.w === 0 ? 'YOU WIN!' : 'COMPUTER WINS'; $('#wFlag').src = flagURL[w.country]; $('#wMeta').textContent = COUNTRIES[w.country].name;
+  $('#wTop').textContent = 'Winner'; $('#wName').textContent = (r.w === 0 && !(duelFight && duelFight.watch)) ? 'YOU WIN!' : `${String(names[r.w]).toUpperCase()} WINS`;
+  $('#againBtn').hidden = !!(duelFight && duelFight.remote);   // in two phones only the host starts a rematch $('#wFlag').src = flagURL[w.country]; $('#wMeta').textContent = COUNTRIES[w.country].name;
   slam(el, true);
   [[0,[72]],[.14,[76]],[.28,[79]],[.46,[72,76,79,84]]].forEach(([at, ms]) => setTimeout(() => { ms.forEach(m => note('trumpet', m, .4)); if (at > .4){ note('m_crash_1', 0, .55); note('upbass', 36, .8); note('m_kick_1', 0, .7); } }, at*1000));
   const secs = Math.round(r.t/60);

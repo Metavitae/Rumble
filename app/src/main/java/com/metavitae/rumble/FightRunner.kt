@@ -32,6 +32,14 @@ class Sparring : Driver {
     }
 }
 
+/** What the native picture draws from: this phone's own fight, or (two phones) the host's fight as it arrives. */
+interface Picture {
+    /** tick, phase, then 10 numbers a robot, then the computer's tell (3 numbers) */
+    val snap: IntArray?
+    val snapNs: Long
+    var nativeEvents: ConcurrentLinkedQueue<IntArray>?
+}
+
 /** The player's thumbs: touches arrive from the 3D page and wait here for the next tick. */
 class Thumbs : Driver {
     val queue = ConcurrentLinkedQueue<Command>()
@@ -49,7 +57,9 @@ class FightRunner(
     private val send: (String) -> Unit,
     private val ended: (Fight) -> Unit,
     val training: Boolean = false,
-) {
+    /** two phones: the other phone's thumbs drive robot 1 instead of a computer */
+    remote: Driver? = null,
+) : Picture {
     val thumbs = Thumbs()
     val fight: Fight
     @Volatile var paused = false
@@ -57,10 +67,12 @@ class FightRunner(
     @Volatile var speed = 1.0
     val sparring = Sparring()
     /** the latest moment of the fight for the native picture: tick, phase, then 10 numbers a robot (same as the page's packet) */
-    @Volatile var snap: IntArray? = null
-    @Volatile var snapNs = 0L
+    @Volatile override var snap: IntArray? = null
+    @Volatile override var snapNs = 0L
     /** punches that landed or were blocked, for the native picture's sparks */
-    var nativeEvents: java.util.concurrent.ConcurrentLinkedQueue<IntArray>? = null
+    override var nativeEvents: java.util.concurrent.ConcurrentLinkedQueue<IntArray>? = null
+    /** two phones: every picture (snap + the events since the last one) also goes to the other phones */
+    @Volatile var onPicture: ((IntArray, List<IntArray>) -> Unit)? = null
     /** the computer opponent (not in training): its tell is drawn by the native picture */
     var rival: Rival? = null; private set
     @Volatile private var running = true
@@ -68,7 +80,7 @@ class FightRunner(
     private val thread: Thread
 
     init {
-        val cpu = if (training) sparring else computer(seed + 101, level)
+        val cpu = remote ?: if (training) sparring else computer(seed + 101, level)
         rival = cpu as? Rival
         val me: Driver = if (demo) computer(seed + 7, 1) else thumbs
         fight = Fight(seed, Looks("You", 0, Looks.Country.MX), Looks("Computer", 0, Looks.Country.CA), me, cpu)
@@ -117,14 +129,17 @@ class FightRunner(
         sb.append("],\"e\":[")
         val evs = fight.events
         var first = true
+        val fresh = ArrayList<IntArray>()
         while (sentEvents < evs.size) {
             val e = evs[sentEvents++]
-            nativeEvents?.add(intArrayOf(e.tick, e.type.ordinal, e.by, e.to, e.hand, if (e.head) 1 else 0, if (e.heavy) 1 else 0, e.damage))
+            val ev = intArrayOf(e.tick, e.type.ordinal, e.by, e.to, e.hand, if (e.head) 1 else 0, if (e.heavy) 1 else 0, e.damage)
+            nativeEvents?.add(ev); fresh.add(ev)
             if (!first) sb.append(','); first = false
             sb.append('[').append(e.tick).append(',').append(e.type.ordinal).append(',').append(e.by).append(',').append(e.to).append(',')
                 .append(e.hand).append(',').append(if (e.head) 1 else 0).append(',').append(if (e.heavy) 1 else 0).append(',').append(e.damage).append(']')
         }
         sb.append("]}")
+        snap?.let { s -> onPicture?.invoke(s, fresh) }
         return sb.toString()
     }
 

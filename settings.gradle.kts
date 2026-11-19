@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "Rumble"
-include(":app")
+include(":app", ":kithe-link")

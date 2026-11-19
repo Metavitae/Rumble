@@ -42,6 +42,15 @@ class GameActivity : ComponentActivity() {
     private var pageReady = false
     private lateinit var root: FrameLayout
     private var arWanted = false
+    /** a watcher always gets the arena (space) view: it is the audience's picture for a TV */
+    @Volatile private var watchSpace = false
+    /** two phones (host, fighting guest or watcher), null when playing alone */
+    @Volatile private var duel: Duel? = null
+    private var duelWant: (() -> Unit)? = null
+    private val askLink = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        Diary.write(this, "LINK permissions: " + res.entries.joinToString { it.key.substringAfterLast('.') + "=" + (if (it.value) "yes" else "no") })
+        duelWant?.invoke(); duelWant = null
+    }
     private val askCam = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startAr() else { Diary.write(this, "AR camera permission refused"); js("R.arState('none','no camera permission')") }
     }
@@ -100,6 +109,27 @@ class GameActivity : ComponentActivity() {
         ringGl?.ko = intArrayOf(r.winner, 1 - r.winner)
         music.stop(2600)
         js("R.ko({w:${r.winner},t:${r.tick},ov:${r.byOverheat},lh:$last,hits:[${a.hitsLanded},${c.hitsLanded}],dmg:[${a.damageDealt},${c.damageDealt}]})")
+        duel?.takeIf { it.role == Duel.Kind.HOST }?.ko(r.winner, r.tick, r.byOverheat,
+            lh?.let { intArrayOf(it.tick, it.by, it.to, it.hand, if (it.head) 1 else 0, if (it.heavy) 1 else 0, if (it.counter) 1 else 0, it.damage) },
+            intArrayOf(a.hitsLanded, c.hitsLanded), intArrayOf(a.damageDealt, c.damageDealt))
+    }
+
+    // ------------------------------------------------------------------ two phones
+    private val duelUi = object : Duel.Ui {
+        override fun lobby(json: String) = js("R.duelLobby && R.duelLobby($json)")
+        override fun go(mine: Duel.Looks, other: Duel.Looks, seed: Long, watch: Boolean) {
+            val d = duel ?: return
+            runOnUiThread {
+                ringGl?.let { g -> d.remote.nativeEvents = g.events; g.runner = d.remote; g.ko = null; g.firstPerson = false }
+                Diary.write(this@GameActivity, "DUEL fight starts (${if (watch) "watching" else "fighting"}): ${mine.name} vs ${other.name}, seed $seed")
+                fun lj(l: Duel.Looks) = "{m:${l.model},p:${l.paint},c:${org.json.JSONObject.quote(l.country)},n:${org.json.JSONObject.quote(l.name)}}"
+                js("R.duelGo({me:${lj(mine)},opp:${lj(other)},watch:$watch})")
+                music.start()
+            }
+        }
+        override fun picture(json: String) = js("R.s($json)")
+        override fun ko(args: String, winner: Int) { runOnUiThread { ringGl?.ko = intArrayOf(winner, 1 - winner); music.stop(2600); js("R.ko($args)") } }
+        override fun note(text: String) = js("R.duelNote && R.duelNote(${org.json.JSONObject.quote(text)})")
     }
 
     // ------------------------------------------------------------------ the native picture (SSGP / Marblation way): camera + 3D in one GL picture
@@ -111,7 +141,7 @@ class GameActivity : ComponentActivity() {
         if (!arWanted) return
         val st = ArRingStatus.status(this)
         if (st.isTransient) { web.postDelayed({ startAr() }, 200); return }
-        val useAr = st == ArCoreApk.Availability.SUPPORTED_INSTALLED
+        val useAr = st == ArCoreApk.Availability.SUPPORTED_INSTALLED && !watchSpace
         if (useAr && !hasCam()) { askCam.launch(Manifest.permission.CAMERA); return }
         val face = runCatching { android.graphics.Typeface.createFromAsset(assets, "web/fonts/bungee.ttf") }.getOrNull()
         val r = RingGL(this, useAr, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }
@@ -121,6 +151,8 @@ class GameActivity : ComponentActivity() {
         Diary.write(this, "NATIVE picture: ${if (useAr) "Google AR" else "space view (Google AR: $st)"}")
     }
     private fun attach(r: RingGL, kind: String) {
+        duel?.takeIf { it.role != Duel.Kind.HOST }?.let { d -> d.remote.nativeEvents = r.events; r.runner = d.remote }
+        r.autoOrbit = watchSpace
         ringGl = r; root.addView(r.view, 0, FrameLayout.LayoutParams(-1, -1)); web.setBackgroundColor(Color.TRANSPARENT)
         js("R.arState('$kind','')"); web.removeCallbacks(aimTick); web.post(aimTick)
     }
@@ -143,8 +175,30 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun nEntrance() { ringGl?.let { it.entrance = true; it.resetFight(); it.startEntrance() } }
         @JavascriptInterface fun nWin(w: Int) { ringGl?.winPose(w) }
         /** Start a fight: level 0..2, demo = computer drives the player's robot too. The page calls go() after the bell. */
+        /** Two phones: open the lobby as host / fight / watch, with this phone's robot looks and name. */
+        @JavascriptInterface fun duelOpen(kind: String, model: Int, paint: Int, country: String, name: String) { runOnUiThread {
+            duel?.stop()
+            val k = when (kind) { "host" -> Duel.Kind.HOST; "watch" -> Duel.Kind.WATCH; else -> Duel.Kind.FIGHT }
+            val d = Duel(this@GameActivity, k, Duel.Looks(model, paint, country, name), duelUi); duel = d
+            watchSpace = k == Duel.Kind.WATCH
+            Diary.write(this@GameActivity, "DUEL open as ${k.name.lowercase()} (${android.os.Build.MODEL})")
+            val miss = com.kithe.link.Health.missingPermissions(this@GameActivity)
+            if (miss.isEmpty()) d.start() else { duelWant = { d.start() }; askLink.launch(miss.toTypedArray()) }
+        } }
+        @JavascriptInterface fun duelReady(r: Boolean) { duel?.ready = r }
+        @JavascriptInterface fun duelClose() { runOnUiThread { duel?.stop(); duel = null; watchSpace = false; ringGl?.runner = runner } }
         @JavascriptInterface fun start(level: Int, demo: Boolean, seed: Double) {
             runner?.stop()
+            val d = duel
+            if (d != null && d.role == Duel.Kind.HOST) {
+                val f = d.fighter() ?: run { js("R.duelNote('The other phone is not there')"); return }
+                runner = FightRunner(seed.toLong(), level, false, { p -> js("R.s($p)") }, { fi -> ko(fi) }, remote = d.remoteThumbs).also { r -> r.onPicture = { s, e -> d.picture(s, e) } }
+                ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
+                d.go(seed.toLong(), f.looks)
+                Diary.write(this@GameActivity, "DUEL fight start (host) vs ${f.looks.name}, seed ${seed.toLong()}")
+                music.start()
+                return
+            }
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
             ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
@@ -164,7 +218,6 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p; music.duck(p) }
         /** Thumbs: J/H = jab/haymaker with hand 0/1 and head 0/1, R = let go, G1/G0 = guard on/off, SL/SR = lean. */
         @JavascriptInterface fun cmd(code: String) {
-            val r = runner ?: return
             val p = code.split(',')
             val c = when (p[0]) {
                 "J" -> Command.jab(p[1].toInt(), p[2] == "1")
@@ -176,7 +229,9 @@ class GameActivity : ComponentActivity() {
                 "SR" -> Command.slip(false)
                 else -> null
             } ?: return
-            r.command(c)
+            val d = duel
+            if (d != null && d.role == Duel.Kind.FIGHT) { d.command(c); return }
+            runner?.command(c)
         }
         @JavascriptInterface fun sfx(name: String, vol: Float, rate: Float) = sounds.play(name, vol, rate)
         @JavascriptInterface fun note(name: String, midi: Int, vol: Float) = sounds.note(name, midi, vol)
@@ -201,5 +256,5 @@ class GameActivity : ComponentActivity() {
     override fun onBackPressed() { if (pageReady) js("R.back()") else super.onBackPressed() }
     override fun onPause() { super.onPause(); runner?.paused = true; music.duck(true); js("window.R && R.paused()"); ringGl?.pause() }
     override fun onResume() { super.onResume(); ringGl?.resume() }
-    override fun onDestroy() { runner?.stop(); stopAr(); web.destroy(); music.stopNow(); sounds.release(); super.onDestroy() }
+    override fun onDestroy() { duel?.stop(); runner?.stop(); stopAr(); web.destroy(); music.stopNow(); sounds.release(); super.onDestroy() }
 }

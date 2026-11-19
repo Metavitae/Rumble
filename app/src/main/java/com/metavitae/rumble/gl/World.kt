@@ -108,8 +108,8 @@ class Ring(face: Typeface?) {
         p.strokeWidth = 6f; c.drawCircle(s / 2f, s / 2f, 190f, p)
         p.color = 0xBFF3B630.toInt(); p.strokeWidth = 3f
         for (i in 0 until 36) { val a = i / 36.0 * 2 * PI; c.drawLine((s / 2 + cos(a) * 205).toFloat(), (s / 2 + sin(a) * 205).toFloat(), (s / 2 + cos(a) * 240).toFloat(), (s / 2 + sin(a) * 240).toFloat(), p) }
-        p.style = Paint.Style.FILL; p.color = 0xEBF3B630.toInt(); p.textSize = 96f; p.textAlign = Paint.Align.CENTER; p.typeface = face ?: Typeface.DEFAULT_BOLD
-        c.drawText("RUMBLE", s / 2f, s / 2f + 40f, p)
+        p.style = Paint.Style.FILL; p.color = 0xEBF3B630.toInt(); p.textSize = 66f; p.textAlign = Paint.Align.CENTER; p.typeface = face ?: Typeface.DEFAULT_BOLD
+        c.drawText("RIVETS", s / 2f, s / 2f - 12f, p); c.drawText("& ROPES", s / 2f, s / 2f + 70f, p)
         return b
     }
 }

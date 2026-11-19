@@ -67,7 +67,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private var camFx = 0f; private var camFz = -1f
 
     // ---- the fight, as FightRunner tells it
-    @Volatile var runner: FightRunner? = null
+    @Volatile var runner: com.metavitae.rumble.Picture? = null
     val events = ConcurrentLinkedQueue<IntArray>()
     @Volatile var ko: IntArray? = null                 // winner, loser, head, from R.ko
     @Volatile var entrance = false
@@ -75,6 +75,8 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     /** First person (founder, Nov 19: the lessons must be seen from your robot's eyes): the camera sits in your
      *  robot's head looking at the other robot, in Rumble's arena (no camera picture), on both phones. */
     @Volatile var firstPerson = false
+    /** watching (the audience's picture for a TV): the view circles the ring slowly by itself */
+    @Volatile var autoOrbit = false
     private var fpOn = false
     private val fpEye = FloatArray(3); private val fpLook = FloatArray(3); private var fpFresh = true
 
@@ -256,7 +258,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private fun yawFacingYou(): Float = Math.toDegrees(atan2(-camFx.toDouble(), -camFz.toDouble())).toFloat()
 
     private fun spaceCamera() {
-        val r = 5.6f; val yaw = phoneYaw * 1.4f; val pitch = (.38f + (phonePitch.coerceIn(-.6f, .6f)) * .5f).coerceIn(.12f, .95f)
+        val r = 5.6f; val yaw = phoneYaw * 1.4f + (if (autoOrbit) t * .09f else 0f); val pitch = (.38f + (phonePitch.coerceIn(-.6f, .6f)) * .5f).coerceIn(.12f, .95f)
         eye[0] = sin(yaw) * cos(pitch) * r; eye[1] = 1.1f + sin(pitch) * r; eye[2] = cos(yaw) * cos(pitch) * r
         Matrix.setLookAtM(viewM, 0, eye[0], eye[1], eye[2], 0f, 1.1f, 0f, 0f, 1f, 0f)
         Matrix.perspectiveM(proj, 0, 36f, w / h.toFloat().coerceAtLeast(1f), .05f, 80f)
