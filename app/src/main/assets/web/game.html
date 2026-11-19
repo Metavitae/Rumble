@@ -48,13 +48,11 @@ button{font:inherit;color:inherit}
 .sw[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gold)}
 
 /* ---------- Home ---------- */
-#home{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:18px;align-items:center;
+#home{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;
   padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
-.brand{align-self:start;padding-top:6px}
+.brand{align-self:center}
 /* Home (Nov 19): the robots stand behind the left column, so its buttons and the music slider get a solid back to stay readable */
-.brand .foot .btn{background:rgba(12,15,31,.86);backdrop-filter:none}
-.brand .vol{background:rgba(12,15,31,.78);padding:2px 10px;border-radius:6px;border:1px solid var(--line)}
-.brand .credit{background:rgba(12,15,31,.6);display:inline-block;padding:2px 6px;border-radius:4px}
+
 .logo{font-family:var(--display);font-size:clamp(34px,7.4vh,62px);line-height:.98;color:var(--gold);-webkit-text-stroke:2px var(--outline);text-shadow:5px 5px 0 var(--outline);letter-spacing:.02em;transform:skewX(-8deg);transform-origin:left}
 .by{margin-top:8px;font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:9px;max-height:100%;overflow:auto}
@@ -62,6 +60,32 @@ button{font:inherit;color:inherit}
 .row > span{font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .panel .fight{display:flex;justify-content:center;margin-top:2px}
+.homeActs{display:flex;align-items:center;gap:16px;margin-top:22px}
+#fightMenu{position:fixed;inset:0;z-index:6;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;background:linear-gradient(90deg,rgba(8,10,22,.92),rgba(8,10,22,.7));
+  padding-top:max(10px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+.fmTop{display:flex;align-items:center;gap:14px}
+.fmTop h2{margin:0;font-family:var(--display);font-weight:400;font-size:22px;color:var(--gold)}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.mode{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;text-align:start;padding:14px 16px;border-radius:10px;cursor:pointer;
+  background:var(--panel-solid);border:2px solid var(--line);min-height:0}
+.mode .mic{width:64px;height:44px;color:var(--muted);margin-bottom:auto}
+.mode[aria-checked="true"] .mic{color:var(--ink)}
+.mode b{font-family:var(--display);font-weight:400;font-size:24px;letter-spacing:.03em}
+.mode span{font-size:14px;line-height:1.35;color:var(--muted)}
+.mode[aria-checked="true"]{border-color:var(--gold);background:linear-gradient(rgba(243,182,48,.18),rgba(243,182,48,.06)),var(--panel-solid)}
+.mode[aria-checked="true"] b{color:var(--gold)}
+.fmBottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lvl{display:flex;align-items:center;gap:10px}
+.lvl > span{font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lookBtn{display:inline-flex;align-items:center;gap:10px;margin-inline-start:auto}
+.lookSum{display:inline-flex;align-items:center;gap:6px}
+.lookSum img{width:22px;height:14px;border-radius:2px}
+.lookSum i{width:14px;height:14px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.4)}
+.box .hintTxt{font-size:13px;color:var(--muted);text-transform:none;letter-spacing:0;margin-top:-6px}
+.box .vol{margin-top:0;display:grid;grid-template-columns:120px minmax(0,1fr) 3.5ch;max-width:none}
+.extras{align-items:center;justify-content:flex-start}
+.extras .credit{margin:0 auto 0 4px;font-size:10px;max-width:16ch;line-height:1.3}
+#setSheet .box{gap:10px}
 .foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;max-width:340px}
 .foot .btn{font-size:13px;padding:6px 10px;min-height:32px}
 @media (max-height:380px){.panel{gap:6px;padding:9px 12px}.btn.big{font-size:22px;padding:7px 22px}.chip{min-height:30px;padding:4px 8px}.sw{width:26px;height:26px}}
@@ -198,19 +222,43 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 <div id="stage"></div>
 
 <!-- Home -->
+<!-- Home (founder, Nov 19: "At Home we only see the name of the game, Settings and the Fight button") -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.6</div>
-    <div class="foot"><button class="btn ghost" id="duelBtn">Two phones</button><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
-    <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volHome" aria-label="Music volume"><b class="volN"></b></label>
-    <div class="credit">Fight music by Kevin MacLeod (incompetech.com), CC BY 4.0</div></div>
-  <div class="panel">
-    <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
-    <div class="row"><span>Paint</span><div class="opts" id="optPaint"></div></div>
-    <div class="row"><span>Country</span><div class="opts" id="optCountry"></div></div>
-    <div class="row"><span>Opponent</span><div class="opts" id="optLevel"></div></div>
-    <div class="fight"><button class="btn gold big" id="fightBtn">Fight!</button></div>
+  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.7</div>
+    <div class="homeActs"><button class="btn gold big" id="fightBtn">Fight!</button><button class="btn" id="setBtn">Settings</button></div></div>
+</div>
+
+<!-- The Fight screen: Friend / Computer / Training, then Fight settings (robot, colour, country) -->
+<div id="fightMenu" class="pad" hidden>
+  <div class="fmTop"><button class="btn ghost" id="fmBack">Back</button><h2>Choose your fight</h2></div>
+  <div class="modes" role="radiogroup" aria-label="Fight type">
+    <button class="mode" id="mFriend" role="radio" aria-checked="false"><svg class="mic" viewBox="0 0 64 44" aria-hidden="true"><rect x="4" y="6" width="22" height="34" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><rect x="38" y="6" width="22" height="34" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 18h10M27 26h10" stroke="#f3b630" stroke-width="3" stroke-linecap="round"/></svg><b>Friend</b><span>Two phones: host, join or watch</span></button>
+    <button class="mode" id="mComputer" role="radio" aria-checked="false"><svg class="mic" viewBox="0 0 64 44" aria-hidden="true"><rect x="16" y="8" width="32" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="26" cy="21" r="4" fill="#f3b630"/><circle cx="38" cy="21" r="4" fill="#f3b630"/><path d="M32 8V2M24 34v6M40 34v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><b>Computer</b><span>You against a computer robot</span></button>
+    <button class="mode" id="mTraining" role="radio" aria-checked="false"><svg class="mic" viewBox="0 0 64 44" aria-hidden="true"><circle cx="32" cy="22" r="18" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="22" r="10" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="22" r="3.5" fill="#f3b630"/></svg><b>Training</b><span>The lessons, step by step</span></button>
+  </div>
+  <div class="fmBottom">
+    <div class="lvl" id="lvlRow" hidden><span>Experience</span><div class="opts" id="optLevel"></div></div>
+    <div class="lvl" id="rndRow"><span>Rounds</span><div class="opts" id="optRounds"></div></div>
+    <button class="btn lookBtn" id="lookBtn"><span class="lookSum" id="lookSum"></span>Fight settings</button>
+    <button class="btn gold big" id="goBtn" disabled>Fight!</button>
   </div>
 </div>
+
+<!-- Fight settings: carry on for every fight -->
+<div class="sheet" id="lookSheet" hidden><div class="box"><h2>Fight settings</h2>
+  <p class="hintTxt">Your robot for every fight: alone, with a friend, or training.</p>
+  <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
+  <div class="row"><span>Colour</span><div class="opts" id="optPaint"></div></div>
+  <div class="row"><span>Country</span><div class="opts" id="optCountry"></div></div>
+  <div class="acts"><button class="btn gold" id="lookDone">Done</button></div></div></div>
+
+<!-- Settings: general sound volumes, and the extras -->
+<div class="sheet" id="setSheet" hidden><div class="box"><h2>Settings</h2>
+  <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volHome" aria-label="Music volume"><b class="volN"></b></label>
+  <label class="vol" data-k="fx"><span>Effects</span><input type="range" min="0" max="100" step="5" id="volFx" aria-label="Effects volume"><b class="volN"></b></label>
+  <label class="vol" data-k="talk"><span>Commentators</span><input type="range" min="0" max="100" step="5" id="volTalk" aria-label="Commentators volume"><b class="volN"></b></label>
+  <p class="hintTxt">No commentators in the game yet: this level is kept for when they come.</p>
+  <div class="acts extras"><button class="btn ghost" id="openBtn">Opening</button><button class="btn ghost" id="cardsBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><span class="credit">Fight music by Kevin MacLeod (incompetech.com), CC BY 4.0</span><button class="btn gold" id="setDone">Done</button></div></div></div>
 
 <!-- Fight HUD -->
 <div class="hud pad" id="hud" hidden>
@@ -317,8 +365,9 @@ const OVERHEAT_AT = 90*60;
 
 /* ---------- sound (real recordings through the phone's SoundPool) ---------- */
 let soundOn = AND ? AND.sound() : true;
-const S = (name, vol=1, rate=1) => { if (soundOn && AND && !fx.silent) try { AND.sfx(name, vol, rate); } catch(e){} };
-const note = (i, m, v) => { if (soundOn && AND) try { AND.note(i, m, v); } catch(e){} };
+let fxVol = store.get('fxVol', 100);
+const S = (name, vol=1, rate=1) => { if (soundOn && AND && !fx.silent && fxVol > 0) try { AND.sfx(name, vol * fxVol / 100, rate); } catch(e){} };
+const note = (i, m, v) => { if (soundOn && AND && fxVol > 0) try { AND.note(i, m, v * fxVol / 100); } catch(e){} };
 const buzz = ms => { if (AND) try { AND.buzz(ms); } catch(e){} };
 
 /* ---------- countries and paint (looks only) ---------- */
@@ -737,7 +786,9 @@ class Robot {
 }
 
 /* ---------- choices (kept on this phone) ---------- */
-const choice = { model:store.get('model',0), paint:store.get('paint',0), country:store.get('country','MX'), level:store.get('level',1) };
+const choice = { model:store.get('model',0), paint:store.get('paint',0), country:store.get('country','MX'), level:store.get('level',1), rounds:store.get('rounds',3) };
+/* rounds (founder, Nov 19): best of 1, 3 or 5 knockouts; robots reset each round; one music track per match */
+let match = { best:1, wins:[0,0], round:1 };
 if (!COUNTRIES[choice.country]) choice.country = 'MX';
 const A = new Robot(0, -.62, 1, choice.paint, choice.country, choice.model);
 const Bot = new Robot(1, .62, -1, 1, 'CA', 1 - choice.model);
@@ -924,6 +975,10 @@ window.R = {
     if (!$('#touchPad').hidden) return closePad();
     if (!$('#tutorial').hidden) return closeTutorial();
     if (!$('#labSheet').hidden) return closeLab();
+    if (!$('#lookSheet').hidden) { $('#lookSheet').hidden = true; lookSummary(); return; }
+    if (!$('#setSheet').hidden) { $('#setSheet').hidden = true; return; }
+    if (!$('#duelSheet').hidden && !duelRole) { $('#duelSheet').hidden = true; return; }
+    if (!$('#fightMenu').hidden) { closeFightMenu(); $('#home').hidden = false; return; }
     if (mode === 'fight') return $('#pause').hidden ? pauseFight() : resumeFight();
     if (mode === 'home') { AND && AND.exit(); return; }
     goHome();
@@ -940,11 +995,13 @@ function buildHome(){
   PAINTS.forEach(([n,c], i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', n + ' paint'); b.setAttribute('aria-pressed', i === choice.paint);
     b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
   mk($('#optCountry'), CODES, c => c === choice.country, c => { choice.country = c; store.set('country', c); A.setCountry(c); }, (b,c) => b.innerHTML = `<img alt="" src="${flagURL[c]}">${c}`);
+  mk($('#optRounds'), [1, 3, 5], n => n === choice.rounds, n => { choice.rounds = n; store.set('rounds', n); }, (b, n) => { b.textContent = n === 1 ? '1' : `Best of ${n}`; });
   mk($('#optLevel'), LEVELS, (l,i) => i === choice.level, (l,i) => { choice.level = i; store.set('level', i); }, (b,l) => b.textContent = l);
-  $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
+  lookSummary();
 }
 function goHome(){
   if (training) stopTraining();
+  closeFightMenu(); $('#lookSheet').hidden = true; $('#setSheet').hidden = true;
   $('#arFight').hidden = false; if (AND && AND.arAuto) AND.arAuto(false);
   if (duelRole) duelLeave();
   $('#againBtn').hidden = false; names[0] = 'You'; names[1] = 'Computer';
@@ -964,11 +1021,14 @@ let duelFight = null;   // null alone; {remote, watch} in a two-phone fight
 function startFight(opt){
   S('r_click', .4);
   duelFight = duelRole ? { remote: !!(opt && opt.remote), watch: !!(opt && opt.watch) } : null;
+  const nextRound = !!(opt && opt.next);
+  if (!nextRound && !(duelFight && duelFight.remote)) match = { best: choice.rounds, wins:[0,0], round:1 };
+  if (AND && AND.matchInfo && !(duelFight && duelFight.remote)) AND.matchInfo(match.round, match.best);
   if (duelRole === 'host'){ const f = duelFighter() || (duelLobbyData?.peers || []).find(p => p.kind === 'P');
     if (f){ Bot.setModel(f.m); Bot.setPaint(f.p); Bot.setCountry(f.c); names[1] = f.name; $('#nameB').textContent = f.name; } }
   else if (!duelFight){ computerLooks(); names[0] = 'You'; names[1] = 'Computer'; $('#nameA').textContent = 'You'; $('#nameB').textContent = 'Computer'; }
   hudLooks(); resetFightView();
-  $('#home').hidden = true; $('#hud').hidden = true; $('#thumbs').hidden = true; $('#result').hidden = true;
+  $('#home').hidden = true; closeFightMenu(); $('#hud').hidden = true; $('#thumbs').hidden = true; $('#result').hidden = true;
   mode = 'entrance'; orbit = false;
   const s = Math.floor(Math.random()*2147483647);
   if (AND && !(duelFight && duelFight.remote)) AND.start(choice.level, false, s);
@@ -990,6 +1050,10 @@ function startFight(opt){
     [3.1,  () => card(Bot, 1, `${duelRole ? MODELS[Bot.model] : LEVELS[choice.level]} · ${COUNTRIES[Bot.country].name}`)],
     [4.4,  () => toBell()],
   ]};
+  if (nextRound){ ent = null;   // round 2 and on: no walk-out, a ROUND card, then the bell
+    const tc = $('#titlecard'); tc.querySelector('.band').style.setProperty('--team', '#9b1b20');
+    $('#tcName').textContent = `ROUND ${match.round}`; $('#tcFlag').src = flagURL[A.country]; $('#tcMeta').textContent = `${names[0]} ${match.wins[0]} – ${match.wins[1]} ${names[1]}`; slam(tc, true);
+    S('r_bell1', .7); setTimeout(toBell, 1600); }
 }
 function toBell(){
   if (mode !== 'entrance') return;
@@ -1272,7 +1336,8 @@ Object.assign(window.R, {
   duelGo(o){ // a fight starts on the host
     A.setModel(o.me.m); A.setPaint(o.me.p); A.setCountry(o.me.c); Bot.setModel(o.opp.m); Bot.setPaint(o.opp.p); Bot.setCountry(o.opp.c);
     names[0] = o.watch ? o.me.n : 'You'; names[1] = o.opp.n; $('#nameA').textContent = names[0]; $('#nameB').textContent = names[1];
-    $('#duelSheet').hidden = true; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight({ remote:true, watch:o.watch }); },
+    if (!o.round || o.round <= 1) match = { best: o.best || 1, wins:[0,0], round:1 }; else match.round = o.round;
+    $('#duelSheet').hidden = true; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight({ remote:true, watch:o.watch, next: o.round > 1 }); },
   duelNote(t){ if (!$('#duelSheet').hidden) $('#duelText').textContent = t; else R.nSay(t); diary('DUEL note: ' + t); },
 });
 function duelWaiting(){ if (AND && AND.duelReady) AND.duelReady(true); mode = 'duelwait';
@@ -1280,23 +1345,50 @@ function duelWaiting(){ if (AND && AND.duelReady) AND.duelReady(true); mode = 'd
   // the joining phone keeps Move ring; nothing else to press
   $('#arBar').hidden = duelRole === 'watch'; $('#arFight').hidden = true; $('#arSet').hidden = true; $('#arMove').hidden = false; }
 function afterPlaced(){ if (afterPlace === 'train') startTraining(); else if (afterPlace === 'duelWait') duelWaiting(); else startFight(); }
-$('#duelBtn').onclick = openDuel;
-$('#dBack').onclick = () => { S('r_click', .3); $('#duelSheet').hidden = true; };
+$('#dBack').onclick = () => { S('r_click', .3); $('#duelSheet').hidden = true; };   // back to the Fight screen
 $('#dHost').onclick = () => duelPick('host'); $('#dJoin').onclick = () => duelPick('fight'); $('#dWatch').onclick = () => duelPick('watch');
 $('#dLeave').onclick = () => { S('r_click', .3); duelLeave(); };
 $('#dGo').onclick = () => { if ($('#dGo').disabled) return; S('r_click', .4); $('#duelSheet').hidden = true;
   afterPlace = duelRole === 'host' ? 'duelHost' : 'duelWait'; if (AND) openArPlacement(); };
-$('#fightBtn').onclick = () => { afterPlace = wantTraining() ? 'train' : 'fight'; if (AND) { S('r_click', .4); openArPlacement(); } else (afterPlaced()); };
+/* ---------- Home > Fight! > the Fight screen (founder, Nov 19): Friend / Computer / Training, levels for Computer and
+   Training only, Fight settings (robot, colour, country) for every fight ---------- */
+let fightMode = store.get('fmode', wantTraining() ? 'training' : 'computer');
+function lookSummary(){ const el = $('#lookSum'); if (!el) return;
+  el.innerHTML = `<img alt="" src="${flagURL[choice.country]}"><i style="background:${PAINTS[choice.paint][1]}"></i>${MODELS[choice.model]}`; }
+function showModes(){
+  [['mFriend','friend'],['mComputer','computer'],['mTraining','training']].forEach(([id, m]) => $('#'+id).setAttribute('aria-checked', fightMode === m));
+  $('#lvlRow').hidden = fightMode === 'friend'; $('#rndRow').hidden = fightMode === 'training';
+  $('#goBtn').disabled = fightMode === 'friend';
+  $('#goBtn').textContent = fightMode === 'training' ? 'Train!' : 'Fight!';
+  $('#goBtn').hidden = fightMode === 'friend';
+}
+function openFightMenu(){ S('r_click', .4); lookSummary(); showModes(); $('#home').hidden = true; $('#fightMenu').hidden = false; }
+function closeFightMenu(){ $('#fightMenu').hidden = true; }
+$('#fightBtn').onclick = openFightMenu;
+$('#fmBack').onclick = () => { S('r_click', .3); closeFightMenu(); $('#home').hidden = false; };
+$('#mFriend').onclick = () => { fightMode = 'friend'; store.set('fmode', 'friend'); showModes(); openDuel(); };
+$('#mComputer').onclick = () => { S('r_click', .3); fightMode = 'computer'; store.set('fmode', 'computer'); showModes(); };
+$('#mTraining').onclick = () => { S('r_click', .3); fightMode = 'training'; store.set('fmode', 'training'); showModes(); };
+$('#goBtn').onclick = () => { if (fightMode === 'friend') return; afterPlace = fightMode === 'training' ? 'train' : 'fight'; closeFightMenu();
+  if (AND) { S('r_click', .4); openArPlacement(); } else afterPlaced(); };
+$('#lookBtn').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = false; };
+$('#lookDone').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = true; lookSummary(); };
+$('#setBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = false; };
+$('#setDone').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; };
+if (!AND || Q.get('mock') === '1') { const sh = Q.get('shot'); if (sh) setTimeout(() => { if (sh !== 'home') openFightMenu(); if (sh === 'fightc') $('#mComputer').click(); if (sh === 'look') $('#lookBtn').click(); if (sh === 'set') { closeFightMenu(); $('#home').hidden = false; $('#setBtn').click(); } }, 1500); }
 $('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'free' : 'eyes'); };
-$('#howBtn').onclick = () => { afterPlace = 'train'; if (AND) { S('r_click', .4); openArPlacement(); } else startTraining(); };
-$('#cardsBtn').onclick = () => { S('r_click', .3); openTutorial(); };
-$('#labBtn').onclick = () => { S('r_click', .3); openLab(); };
+$('#cardsBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; openTutorial(); };
+$('#labBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; openLab(); };
 $('#labClose').onclick = () => { S('r_click', .3); closeLab(); };
 /* the music volume control (Home + Pause): one value, saved on the phone; on Home a few seconds play so you hear it */
-function volShow(v){ document.querySelectorAll('.vol').forEach(l => { const i = l.querySelector('input'); i.value = v; i.style.setProperty('--p', v + '%'); l.querySelector('.volN').textContent = v === 0 ? 'Off' : v; }); }
-{ let v = 60; try { if (AND && AND.musicVol) v = AND.musicVol(); } catch(e){} volShow(v);
-  document.querySelectorAll('.vol input').forEach(i => i.oninput = () => { const v = +i.value; volShow(v); try { if (AND && AND.setMusicVol) AND.setMusicVol(v, mode === 'home'); } catch(e){} }); }
-$('#sndBtn').onclick = () => { soundOn = !soundOn; if (AND) AND.setSound(soundOn); $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off'; S('r_click', .3); };
+/* volumes (Settings; music also in Pause): music is kept by the phone, effects and commentators here */
+function volShow(k, v){ document.querySelectorAll(`.vol${k === 'music' ? ':not([data-k])' : `[data-k="${k}"]`}`).forEach(l => { const i = l.querySelector('input'); i.value = v; i.style.setProperty('--p', v + '%'); l.querySelector('.volN').textContent = v === 0 ? 'Off' : v; }); }
+{ let v = 60; try { if (AND && AND.musicVol) v = AND.musicVol(); } catch(e){} volShow('music', v); volShow('fx', fxVol); volShow('talk', store.get('talkVol', 80));
+  if (AND && AND.setSound && !soundOn){ soundOn = true; AND.setSound(true); }   // the old on/off switch is gone: volumes do it now
+  document.querySelectorAll('.vol input').forEach(i => i.oninput = () => { const v = +i.value, k = i.closest('.vol').dataset.k || 'music'; volShow(k, v);
+    if (k === 'music') { try { if (AND && AND.setMusicVol) AND.setMusicVol(v, mode === 'home'); } catch(e){} }
+    else if (k === 'fx') { fxVol = v; store.set('fxVol', v); S('r_mhit2', .6); }
+    else store.set('talkVol', v); }); }
 $('#openBtn').onclick = () => { if (AND) AND.opening(); };
 $('#pauseBtn').onclick = () => { S('r_click', .3); pauseFight(); };
 $('#goOnBtn').onclick = () => { S('r_click', .3); resumeFight(); };
@@ -1354,7 +1446,7 @@ function arLook(on){   // the arena vs the see-through picture over the camera
 function openArPlacement(){
   if (!AND){ return; }
   if (NATIVE){ openNative(); return; }
-  $('#home').hidden = true; mode = 'arplace'; orbit = false; camera.clearViewOffset();
+  $('#home').hidden = true; closeFightMenu(); mode = 'arplace'; orbit = false; camera.clearViewOffset();
   ar.on = true; ar.placed = false; ar.view = null; ar.opaque = false; arLook(true);
   $('#arHint').hidden = false; $('#arBar').hidden = false; $('#arFight').disabled = true; $('#arSize').textContent = fmtSize(ar.ringW);
   $('#arHint').textContent = 'Starting the camera…';
@@ -1397,7 +1489,7 @@ $('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = tr
 let nativeOn = false, nPhase = 'SEARCHING', nWinner = 0;
 const hex = c => parseInt(c.slice(1), 16);
 function openNative(){
-  $('#home').hidden = true; mode = 'arplace'; orbit = false; nativeOn = true; ar.on = true; ar.placed = false;
+  $('#home').hidden = true; closeFightMenu(); mode = 'arplace'; orbit = false; nativeOn = true; ar.on = true; ar.placed = false;
   $('#stage').style.visibility = 'hidden'; document.documentElement.classList.add('ar');
   $('#arHint').hidden = false; $('#arHint').textContent = 'Starting the camera…'; $('#arBar').hidden = false;
   $('#arFight').disabled = true; $('#arFight').textContent = afterPlace === 'train' ? 'Train!' : afterPlace === 'duelWait' ? 'Ready' : 'Fight!'; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
@@ -1432,19 +1524,37 @@ function nativeKO(r){
   diary(`FILM knockout (native): ${r.w === 0 ? 'player' : 'computer'} wins at ${(r.t/60).toFixed(1)} s${r.ov ? ' (overheat)' : ''}`);
   setTimeout(() => { if (mode === 'film') nativeWin(); }, 6000);   // in case the fall is not reported
 }
+/* a round is over but not the match: the winner of the round, the score, then the next round (the host decides; a
+   joined phone waits for the host's next round) */
+function betweenRounds(r){
+  mode = 'between'; AND.nWin(r.w);
+  const el = $('#winner');
+  $('#wTop').textContent = `Round ${match.round}`; $('#wName').textContent = r.w === 0 && !(duelFight && duelFight.watch) ? 'YOU TAKE IT!' : `${String(names[r.w]).toUpperCase()} TAKES IT`;
+  $('#wFlag').src = flagURL[ROBOTS[r.w].country]; $('#wMeta').textContent = `${names[0]} ${match.wins[0]} – ${match.wins[1]} ${names[1]}`;
+  slam(el, true); S('r_bell3', .6);
+  diary(`ROUND ${match.round} of best of ${match.best}: ${r.w === 0 ? names[0] : names[1]} wins it, score ${match.wins[0]}-${match.wins[1]}`);
+  setTimeout(() => { el.hidden = true; if (mode !== 'between') return;
+    if (duelFight && duelFight.remote) { $('#arHint').hidden = false; $('#arHint').textContent = 'Next round coming from the host phone…'; return; }
+    match.round++; startFight({ next:true }); }, 3200);
+}
 function nativeWin(){
   if (mode !== 'film') return;
+  const r0 = film.r;
+  if (!training){ match.wins[r0.w]++;
+    const need = Math.floor(match.best / 2) + 1;
+    if (match.best > 1 && match.wins[r0.w] < need){ betweenRounds(r0); return; } }
+  if (AND && AND.musicEnd) AND.musicEnd();
   const r = film.r, w = ROBOTS[r.w]; mode = 'result'; AND.nWin(r.w);
   const el = $('#winner'), cols = COUNTRIES[w.country].colors;
   el.querySelector('.band').style.setProperty('--stripes', `linear-gradient(90deg,transparent,${cols.map((c,i)=>`${c} ${10+i*80/cols.length}%,${c} ${10+(i+1)*80/cols.length}%`).join(',')},transparent)`);
-  $('#wTop').textContent = 'Winner'; $('#wName').textContent = (r.w === 0 && !(duelFight && duelFight.watch)) ? 'YOU WIN!' : `${String(names[r.w]).toUpperCase()} WINS`;
+  $('#wTop').textContent = match.best > 1 ? `Winner · ${match.wins[0]} – ${match.wins[1]}` : 'Winner'; $('#wName').textContent = (r.w === 0 && !(duelFight && duelFight.watch)) ? 'YOU WIN!' : `${String(names[r.w]).toUpperCase()} WINS`;
   $('#againBtn').hidden = !!(duelFight && duelFight.remote);   // in two phones only the host starts a rematch $('#wFlag').src = flagURL[w.country]; $('#wMeta').textContent = COUNTRIES[w.country].name;
   slam(el, true);
   [[0,[72]],[.14,[76]],[.28,[79]],[.46,[72,76,79,84]]].forEach(([at, ms]) => setTimeout(() => { ms.forEach(m => note('trumpet', m, .4)); if (at > .4){ note('m_crash_1', 0, .55); note('upbass', 36, .8); note('m_kick_1', 0, .7); } }, at*1000));
   const secs = Math.round(r.t/60);
   $('#stTime').textContent = `${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; $('#stHits').textContent = `${r.hits[0]} / ${r.hits[1]}`; $('#stDmg').textContent = `${Math.round(r.dmg[0]/10)} / ${Math.round(r.dmg[1]/10)}`;
   $('#result').hidden = false; $('#hud').hidden = true; $('#thumbs').hidden = true;
-  diary(`RESULT ${r.w === 0 ? 'player' : 'computer'} won, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored ${sentMoves.ignored}, native ${ar.kind}, ring ${fmtSize(ar.ringW)}`);
+  diary(`RESULT ${r.w === 0 ? names[0] : names[1]} won${match.best > 1 ? ` the match ${match.wins[0]}-${match.wins[1]}` : ''}, hits ${r.hits[0]}/${r.hits[1]}, damage ${Math.round(r.dmg[0]/10)}/${Math.round(r.dmg[1]/10)}, moves sent jab ${sentMoves.jab} hay ${sentMoves.hay} head ${sentMoves.head} guard ${sentMoves.guard} lean ${sentMoves.lean}, ignored ${sentMoves.ignored}, native ${ar.kind}, ring ${fmtSize(ar.ringW)}`);
   sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
 }
 $('#arSet').onclick = () => { S('r_click', .4); if (AND) AND.arSet(); };
@@ -1473,7 +1583,8 @@ const LESSONS = [
   { t:'Energy', x:'Tap as fast as you can and watch the thin blue bar under your health bar.', energy:true },
   { t:'Free practice', x:'Put it all together for 20 seconds: it throws haymakers now and then. Guard, lean, counter, punch.', free:true },
 ];
-function trainSpeed(x){ if (AND && AND.speed) AND.speed(x); }
+const TRAIN_K = [.6, .8, 1];   // training experience (founder, Nov 19): Easy slow, Normal a bit slow, Hard real speed
+function trainSpeed(x){ if (AND && AND.speed) AND.speed(Math.min(1, x * TRAIN_K[choice.level])); }
 function sparSoon(ms){ clearTimeout(sparTimer); sparTimer = setTimeout(() => { if (training && AND && AND.spar) AND.spar('hay'); }, ms); }
 function showLesson(){
   const L = LESSONS[lessonI]; lessonT = 0; lessonTries = 0; lessonDone = false; lessonPhase = 0;
@@ -1481,7 +1592,7 @@ function showLesson(){
   $('#lDots').innerHTML = LESSONS.map((_, i) => `<i class="${i <= lessonI ? 'on' : ''}"></i>`).join('');
   trainSpeed(L.speed || 1);
   if (L.spar) sparSoon(1400);
-  clearInterval(freeSpar); if (L.free) freeSpar = setInterval(() => { if (training && AND && AND.spar) AND.spar('hay'); }, 3200);
+  clearInterval(freeSpar); if (L.free) freeSpar = setInterval(() => { if (training && AND && AND.spar) AND.spar('hay'); }, 3200 / TRAIN_K[choice.level]);
   diary(`TRAINING lesson ${lessonI+1} ${L.t}`);
 }
 function lessonWin(){
@@ -1565,7 +1676,7 @@ function frame(){
   if (useAr){ applyArCamera(); camAnim = null; }
   else {
     plainCamera();
-    if (mode === 'home'){ camera.setViewOffset(innerWidth, innerHeight, innerWidth*.2, 0, innerWidth, innerHeight); } else camera.clearViewOffset();
+    if (mode === 'home'){ camera.setViewOffset(innerWidth, innerHeight, -innerWidth*.16, 0, innerWidth, innerHeight); } else camera.clearViewOffset();
     if (camAnim){ camAnim.t += dt/camAnim.dur; const e = ease(camAnim.t); camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); look.lerpVectors(camAnim.l0, camAnim.l1, e); if (camAnim.t >= 1) camAnim = null; }
     else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.0 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(0, 1.05, 0) : orbitCenter;
       camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.5 : 1.6, c.z + Math.cos(a)*R0); look.copy(c); }

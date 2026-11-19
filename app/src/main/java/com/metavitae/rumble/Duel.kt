@@ -25,7 +25,7 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
     interface Ui {
         fun lobby(json: String)
         /** a fight starts: [mine] = this phone's robot 0, [other] = robot 1; watch = no thumbs */
-        fun go(mine: Looks, other: Looks, seed: Long, watch: Boolean)
+        fun go(mine: Looks, other: Looks, seed: Long, watch: Boolean, round: Int, best: Int)
         fun picture(json: String)
         fun ko(args: String, winner: Int)
         fun note(text: String)
@@ -106,11 +106,11 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
 
     // ------------------------------------------------------------------ host side
     /** host: start the fight on every phone (sent 6 times; phones ignore repeats) */
-    fun go(seed: Long, other: Looks) {
+    fun go(seed: Long, other: Looks, round: Int = 1, best: Int = 1) {
         val id = ++goId
         evCount = 0; recentEvents.clear()
-        val b = ByteBuffer.allocate(1 + 4 + 8 + 2 * 40)
-        b.put('G'.code.toByte()).putInt(id).putLong(seed); putLooks(b, me); putLooks(b, other)
+        val b = ByteBuffer.allocate(1 + 4 + 8 + 2 + 2 * 40)
+        b.put('G'.code.toByte()).putInt(id).putLong(seed).put(round.toByte()).put(best.toByte()); putLooks(b, me); putLooks(b, other)
         val bytes = b.array().copyOf(b.position())
         Thread { repeat(6) { link?.send(bytes); try { Thread.sleep(120) } catch (_: InterruptedException) {} } }.apply { isDaemon = true; start() }
     }
@@ -169,9 +169,9 @@ class Duel(private val ctx: Context, val role: Kind, private val me: Looks, priv
             'G' -> {
                 if (role == Kind.HOST || (hostId != 0L && from != hostId)) return
                 val id = b.int; if (id == seenGo) return; seenGo = id; seenKo = 0; evCount = 0
-                val seed = b.long; val host = getLooks(b); val guest = getLooks(b)
+                val seed = b.long; val round = b.get().toInt(); val best = b.get().toInt(); val host = getLooks(b); val guest = getLooks(b)
                 remote.snap = null
-                if (role == Kind.FIGHT) ui.go(guest, host, seed, false) else ui.go(host, guest, seed, true)
+                if (role == Kind.FIGHT) ui.go(guest, host, seed, false, round, best) else ui.go(host, guest, seed, true, round, best)
             }
             'S' -> {
                 if (role == Kind.HOST || from != hostId) return

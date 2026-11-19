@@ -45,6 +45,9 @@ class Music(private val c: Context, private val muted: () -> Boolean) {
         if (preview) { val id = ++previewId; Thread { Thread.sleep(2500); if (previewId == id) stop(900) }.start() }
     }
     @Volatile private var previewId = 0
+    /** rounds (founder, Nov 19: best of 1, 3 or 5): one track for the whole match, quieter during a knockout film */
+    fun lower() { val p = mp ?: return; fadeId++; runCatching { p.setVolume(level * .35f, level * .35f) } }
+    fun ensure() { val p = mp; if (p == null) start() else { fadeId++; runCatching { p.setVolume(level, level) } } }
     /** quieter while paused or during the knockout film, back up after */
     fun duck(on: Boolean) { val p = mp ?: return; runCatching { if (on) p.pause() else { p.start(); p.setVolume(VOL, VOL) } } }
     fun stop(ms: Int = 1400) { val p = mp ?: return; val id = ++fadeId

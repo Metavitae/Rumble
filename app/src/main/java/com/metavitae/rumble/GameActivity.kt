@@ -46,6 +46,8 @@ class GameActivity : ComponentActivity() {
     @Volatile private var watchSpace = false
     /** the joining phone's ring sets itself (no tap) */
     @Volatile private var autoRing = false
+    @Volatile private var matchRound = 1
+    @Volatile private var matchBest = 1
     /** two phones (host, fighting guest or watcher), null when playing alone */
     @Volatile private var duel: Duel? = null
     private var duelWant: (() -> Unit)? = null
@@ -109,7 +111,7 @@ class GameActivity : ComponentActivity() {
         Diary.write(this, "FIGHT end: winner ${if (r.winner == 0) "player" else "computer"} at ${"%.1f".format(r.tick / 60.0)} s${if (r.byOverheat) " (overheat)" else ""}, " +
             "health ${a.health / 10}/${c.health / 10}, hits ${a.hitsLanded}/${c.hitsLanded}, damage dealt ${a.damageDealt / 10}/${c.damageDealt / 10}, last hit $lh")
         ringGl?.ko = intArrayOf(r.winner, 1 - r.winner)
-        music.stop(2600)
+        music.lower()
         js("R.ko({w:${r.winner},t:${r.tick},ov:${r.byOverheat},lh:$last,hits:[${a.hitsLanded},${c.hitsLanded}],dmg:[${a.damageDealt},${c.damageDealt}]})")
         duel?.takeIf { it.role == Duel.Kind.HOST }?.ko(r.winner, r.tick, r.byOverheat,
             lh?.let { intArrayOf(it.tick, it.by, it.to, it.hand, if (it.head) 1 else 0, if (it.heavy) 1 else 0, if (it.counter) 1 else 0, it.damage) },
@@ -119,18 +121,18 @@ class GameActivity : ComponentActivity() {
     // ------------------------------------------------------------------ two phones
     private val duelUi = object : Duel.Ui {
         override fun lobby(json: String) = js("R.duelLobby && R.duelLobby($json)")
-        override fun go(mine: Duel.Looks, other: Duel.Looks, seed: Long, watch: Boolean) {
+        override fun go(mine: Duel.Looks, other: Duel.Looks, seed: Long, watch: Boolean, round: Int, best: Int) {
             val d = duel ?: return
             runOnUiThread {
                 ringGl?.let { g -> d.remote.nativeEvents = g.events; g.runner = d.remote; g.ko = null; g.firstPerson = false }
                 Diary.write(this@GameActivity, "DUEL fight starts (${if (watch) "watching" else "fighting"}): ${mine.name} vs ${other.name}, seed $seed")
                 fun lj(l: Duel.Looks) = "{m:${l.model},p:${l.paint},c:${org.json.JSONObject.quote(l.country)},n:${org.json.JSONObject.quote(l.name)}}"
-                js("R.duelGo({me:${lj(mine)},opp:${lj(other)},watch:$watch})")
-                music.start()
+                js("R.duelGo({me:${lj(mine)},opp:${lj(other)},watch:$watch,round:$round,best:$best})")
+                if (round > 1) music.ensure() else music.start()
             }
         }
         override fun picture(json: String) = js("R.s($json)")
-        override fun ko(args: String, winner: Int) { runOnUiThread { ringGl?.ko = intArrayOf(winner, 1 - winner); music.stop(2600); js("R.ko($args)") } }
+        override fun ko(args: String, winner: Int) { runOnUiThread { ringGl?.ko = intArrayOf(winner, 1 - winner); music.lower(); js("R.ko($args)") } }
         override fun note(text: String) = js("R.duelNote && R.duelNote(${org.json.JSONObject.quote(text)})")
     }
 
@@ -178,6 +180,9 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun nWin(w: Int) { ringGl?.winPose(w) }
         /** Start a fight: level 0..2, demo = computer drives the player's robot too. The page calls go() after the bell. */
         /** Two phones: open the lobby as host / fight / watch, with this phone's robot looks and name. */
+        /** rounds: the page tells which round of how many is about to start (one music track per match) */
+        @JavascriptInterface fun matchInfo(round: Int, best: Int) { matchRound = round; matchBest = best }
+        @JavascriptInterface fun musicEnd() { music.stop(2600) }
         @JavascriptInterface fun arAuto(on: Boolean) { autoRing = on; ringGl?.autoSet = on }
         @JavascriptInterface fun duelOpen(kind: String, model: Int, paint: Int, country: String, name: String, ringCm: Int) { runOnUiThread {
             duel?.stop()
@@ -197,15 +202,15 @@ class GameActivity : ComponentActivity() {
                 val f = d.fighter() ?: run { js("R.duelNote('The other phone is not there')"); return }
                 runner = FightRunner(seed.toLong(), level, false, { p -> js("R.s($p)") }, { fi -> ko(fi) }, remote = d.remoteThumbs).also { r -> r.onPicture = { s, e -> d.picture(s, e) } }
                 ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
-                d.go(seed.toLong(), f.looks)
-                Diary.write(this@GameActivity, "DUEL fight start (host) vs ${f.looks.name}, seed ${seed.toLong()}")
-                music.start()
+                d.go(seed.toLong(), f.looks, matchRound, matchBest)
+                Diary.write(this@GameActivity, "DUEL fight start (host) vs ${f.looks.name}, round $matchRound of $matchBest, seed ${seed.toLong()}")
+                if (matchRound > 1) music.ensure() else music.start()
                 return
             }
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
             ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
-            if (!demo) { music.start(); music.nowPlaying?.let { Diary.write(this@GameActivity, "MUSIC $it") } }
+            if (!demo) { if (matchRound > 1) music.ensure() else { music.start(); music.nowPlaying?.let { Diary.write(this@GameActivity, "MUSIC $it") } } }
         }
         /** The training ring: the same fight, a sparring robot that waits for the lessons, nobody can be knocked out. */
         @JavascriptInterface fun startTraining(seed: Double) {
