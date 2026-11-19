@@ -210,7 +210,7 @@ class GameActivity : ComponentActivity() {
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
             ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
-            if (!demo) { if (matchRound > 1) music.ensure() else { music.start(); music.nowPlaying?.let { Diary.write(this@GameActivity, "MUSIC $it") } } }
+            if (!demo) { if (matchRound > 1) music.ensure() else music.start() }
         }
         /** The training ring: the same fight, a sparring robot that waits for the lessons, nobody can be knocked out. */
         @JavascriptInterface fun startTraining(seed: Double) {

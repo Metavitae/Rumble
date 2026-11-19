@@ -34,7 +34,7 @@ const Q = new URLSearchParams(location.search);
 const MUTE = Q.get('mute') === '1', CALM = Q.get('calm') === '1';
 const END = 9.3;
 const AT = Q.has('at') ? parseFloat(Q.get('at')) : (CALM ? 8.6 : -1);
-const B = window.Kithe || { note(){}, done(){}, skip(){}, stats(){} };
+const B = window.Kithe || { note(){}, done(){}, skip(){}, stats(){}, song(){}, songOut(){} };
 let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -193,22 +193,10 @@ const CLASH = 5.0, LET0 = 5.75, LSTEP = .12, FINAL = 7.6;
    a metal hit for each letter; the last brass chord with the crash. ---------- */
 const TUNE = [], N = (t, i, m, v) => TUNE.push([t, i, m, v]);
 N(3.9, 'r_bell1', 0, .7); N(4.25, 'r_bell1', 0, .6);
-{ const S0 = 4.45, BT = 60 / 108, E8 = BT / 2;
-  for (let b = 0; b < 6; b++) {           // six beats of groove before the last hit
-    const t = S0 + b * BT;
-    N(t, 'm_hat_1', 0, .32); N(t + E8, 'm_hat_1', 0, .22);
-    if (b % 2 === 0) N(t, 'm_kick_1', 0, .8); else N(t, 'm_snare_1', 0, .62);
-    if (b % 2 === 0) N(t + E8 * 1.5, 'm_kick_1', 0, .45);
-  }
-  const riff = [[0, 40], [.75, 40], [1, 43], [1.5, 45], [2, 40], [2.75, 47], [3, 45], [3.5, 43], [4, 40], [4.75, 40], [5, 43], [5.5, 47]];
-  riff.forEach(([b, m]) => N(S0 + b * BT, 'upbass', m, .8));
-  [[1.5, [64, 67, 71]], [3.5, [64, 67, 71]], [5.5, [66, 69, 74]]].forEach(([b, ch]) => ch.forEach(m => N(S0 + b * BT, 'trumpet', m, .32)));
-  N(S0 + 2 * BT, 'm_clap_1', 0, .35); N(S0 + 4 * BT, 'm_clap_1', 0, .35);
-}
+/* the band is gone: the song (Ready Aim Fire) plays under everything from the start */
 N(CLASH, 'r_slam0', 0, .95); N(CLASH, 'r_mhit2', 0, .7); N(CLASH - .02, 'r_swish3', 0, .5);
 { let k = 0; LINES.forEach(L => [...L].forEach(ch => { if (ch !== ' ') N(LET0 + k * LSTEP, ['r_mhit1', 'r_mhit3', 'r_mhit4', 'r_mhit5'][k % 4], 0, .5); k++; })); }
-N(FINAL, 'm_crash_1', 0, .6); N(FINAL, 'm_kick_1', 0, .8); N(FINAL, 'upbass', 40, .85);
-[64, 67, 71, 76].forEach(m => N(FINAL, 'trumpet', m, .42)); N(FINAL, 'sax', 71, .4); N(FINAL + .05, 'r_gong2', 0, .3);
+N(FINAL + .05, 'r_gong2', 0, .35);
 TUNE.sort((a, b) => a[0] - b[0]);
 let tuneAt = 0;
 function playTune(t) { if (MUTE || AT >= 0 || leaving) return; while (tuneAt < TUNE.length && TUNE[tuneAt][0] <= t) { const [, i, m, v] = TUNE[tuneAt++]; try { B.note(i, m, v); } catch (e) { } } }
@@ -217,7 +205,7 @@ function playTune(t) { if (MUTE || AT >= 0 || leaving) return; while (tuneAt < T
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 const seg = (t, a, b) => ease((t - a) / (b - a));
 const back = t => { t = Math.min(1, Math.max(0, t)); const s = 1.9; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
-let t0 = 0, frames = 0, slow = 0, last = 0, leaving = false, shake = 0;
+let songFaded = false, t0 = 0, frames = 0, slow = 0, last = 0, leaving = false, shake = 0;
 function frame(now) {
   const t = AT >= 0 ? AT : (now - t0) / 1000;
   const dt = Math.min(.05, (now - last) / 1000); last = now; frames++; if (dt > 0.034) slow++;
@@ -285,6 +273,7 @@ function frame(now) {
 
   document.getElementById('skip').style.opacity = (t > 0.6 && t < END - 0.5) ? 1 : 0;
   renderer.render(scene, cam);
+  if (AT < 0 && t >= END - .9 && !songFaded) { songFaded = true; try { B.songOut(); } catch (e) { } }
   if (AT < 0 && t >= END && !leaving) { leave(false); return; }
   if (AT >= 0) { window.__ready = true; return; }
   requestAnimationFrame(frame);
@@ -303,6 +292,7 @@ function begin() {
   { let i = 0; LINES.forEach((L, line) => [...L].forEach((ch, col) => { if (ch !== ' ') { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(ch), transparent: true, depthTest: false, fog: false })); sp.renderOrder = 10; sp.visible = false; scene.add(sp);
     letters.push({ sp, i, line, col, n: L.length, at: LET0 + i * LSTEP }); } i++; })); }
   t0 = last = performance.now();
+  if (!MUTE && AT < 0 && !CALM) { try { B.song(); } catch (e) { } }
   if (CALM) { requestAnimationFrame(() => frame(performance.now())); setTimeout(() => leave(false), 1800); }
   else requestAnimationFrame(frame);
 }

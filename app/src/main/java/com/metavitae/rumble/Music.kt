@@ -34,6 +34,7 @@ class Music(private val c: Context, private val muted: () -> Boolean) {
             }
             nowPlaying = tracks[i]
             fade(0f, VOL, 900)
+            Diary.write(c, "MUSIC ${tracks[i]} at volume ${(level / .7f * 100).toInt()}")
         }.onFailure { mp = null; nowPlaying = null }
     }
     /** the volume control moved: change it now (and on Home play a few seconds so you can hear it) */

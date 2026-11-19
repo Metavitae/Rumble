@@ -25,7 +25,9 @@ class Sounds(private val c: Context) {
         inst["upbass"] = set("m_upbass_e1" to 27.91f, "m_upbass_as1" to 34.02f, "m_upbass_c2" to 36.08f, "m_upbass_e2" to 39.97f)
     }
 
-    fun muted() = !Prefs.sound(c) || c.getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL
+    /** founder, Nov 19: the opening had no music on the POCO (it was on vibrate). The game's sound follows the media
+     *  volume (the phone's volume keys), not the ringer's vibrate/silent switch. */
+    fun muted() = !Prefs.sound(c)
 
     /** A recorded sound by its file name (r_hit1 ...), at a volume and speed (1 = as recorded). */
     fun play(name: String, vol: Float, rate: Float) {
