@@ -10,6 +10,9 @@ object Prefs {
     private fun p(c: Context) = c.getSharedPreferences("rumble", Context.MODE_PRIVATE)
     fun sound(c: Context) = p(c).getBoolean("sound", true)
     fun setSound(c: Context, v: Boolean) = p(c).edit().putBoolean("sound", v).apply()
+    /** fight music volume, 0..100 (founder, Nov 19: "with a volume control") */
+    fun musicVol(c: Context) = p(c).getInt("musicVol", 60)
+    fun setMusicVol(c: Context, v: Int) = p(c).edit().putInt("musicVol", v.coerceIn(0, 100)).apply()
 }
 
 /**

@@ -184,6 +184,8 @@ class GameActivity : ComponentActivity() {
             runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(ms.toLong(), VibrationEffect.DEFAULT_AMPLITUDE)) }
         }
         @JavascriptInterface fun sound(): Boolean = Prefs.sound(this@GameActivity)
+        @JavascriptInterface fun musicVol(): Int = Prefs.musicVol(this@GameActivity)
+        @JavascriptInterface fun setMusicVol(v: Int, preview: Boolean) { Prefs.setMusicVol(this@GameActivity, v); music.setLevel(v, preview) }
         @JavascriptInterface fun setSound(on: Boolean) { Prefs.setSound(this@GameActivity, on); if (!on) music.stopNow() }
         @JavascriptInterface fun diary(line: String) = Diary.write(this@GameActivity, line)
         @JavascriptInterface fun model(): String = android.os.Build.MODEL

@@ -10,16 +10,18 @@ import android.media.MediaPlayer
  * One starts at random with each fight (never the same twice in a row), under the punches, and fades out at the end.
  */
 class Music(private val c: Context, private val muted: () -> Boolean) {
+    /** 0..1 from the volume control (100 on the slider = 0.7, loud enough over the punches) */
+    @Volatile var level = Prefs.musicVol(c) / 100f * .7f
+    private val VOL get() = level
     private val tracks = (c.assets.list("music") ?: emptyArray()).filter { it.endsWith(".ogg") }.sorted()
     private var mp: MediaPlayer? = null
     private var last = -1
-    private val VOL = .42f
     @Volatile private var fadeId = 0
     var nowPlaying: String? = null; private set
 
     fun start() {
         stopNow()
-        if (muted() || tracks.isEmpty()) return
+        if (muted() || tracks.isEmpty() || level <= 0f) return
         var i = (Math.random() * tracks.size).toInt().coerceIn(0, tracks.size - 1)
         if (tracks.size > 1 && i == last) i = (i + 1 + (Math.random() * (tracks.size - 1)).toInt()) % tracks.size
         last = i
@@ -34,6 +36,15 @@ class Music(private val c: Context, private val muted: () -> Boolean) {
             fade(0f, VOL, 900)
         }.onFailure { mp = null; nowPlaying = null }
     }
+    /** the volume control moved: change it now (and on Home play a few seconds so you can hear it) */
+    fun setLevel(v: Int, preview: Boolean) {
+        level = v.coerceIn(0, 100) / 100f * .7f
+        val p = mp
+        if (p != null) { fadeId++; runCatching { p.setVolume(level, level) } }
+        else if (preview && level > 0f) { start(); }
+        if (preview) { val id = ++previewId; Thread { Thread.sleep(2500); if (previewId == id) stop(900) }.start() }
+    }
+    @Volatile private var previewId = 0
     /** quieter while paused or during the knockout film, back up after */
     fun duck(on: Boolean) { val p = mp ?: return; runCatching { if (on) p.pause() else { p.start(); p.setVolume(VOL, VOL) } } }
     fun stop(ms: Int = 1400) { val p = mp ?: return; val id = ++fadeId

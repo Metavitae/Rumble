@@ -153,6 +153,11 @@ body.film .hud,body.film .thumbs{opacity:0}
 #touchPad .read{font-family:var(--display);font-size:clamp(28px,10vh,64px);color:var(--gold);text-align:center;-webkit-text-stroke:1px var(--outline)}
 #touchPad .mid{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed var(--line)}
 #touchPad .counts{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom,0px));text-align:center;font-family:var(--cond);font-size:15px;color:var(--muted)}
+.vol{display:flex;align-items:center;gap:10px;margin-top:12px;max-width:340px;font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.vol input{flex:1;-webkit-appearance:none;appearance:none;height:28px;background:transparent;margin:0}
+.vol input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p,60%),rgba(168,173,200,.28) var(--p,60%))}
+.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--gold);border:3px solid var(--outline);box-shadow:0 2px 0 var(--outline)}
+.vol .volN{min-width:3ch;text-align:right;color:var(--ink);font-weight:700}
 .credit{font-size:10px;opacity:.55;margin-top:6px;letter-spacing:.02em}
 #viewBtn{pointer-events:auto;margin:6px auto 0;display:block;font-size:12px;padding:3px 10px;min-height:26px}
 #hurt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,30,20,.65));transition:opacity .35s}
@@ -187,6 +192,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 <div id="home" class="pad" hidden>
   <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.5</div>
     <div class="foot"><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
+    <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volHome" aria-label="Music volume"><b class="volN"></b></label>
     <div class="credit">Fight music by Kevin MacLeod (incompetech.com), CC BY 4.0</div></div>
   <div class="panel">
     <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
@@ -238,6 +244,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 
 <!-- Pause -->
 <div class="sheet" id="pause" hidden><div class="box"><h2>Paused</h2><p>The fight is stopped. Nothing moves until you go on.</p>
+  <label class="vol"><span>Music</span><input type="range" min="0" max="100" step="5" id="volPause" aria-label="Music volume"><b class="volN"></b></label>
   <div class="acts"><button class="btn" id="quitBtn">Quit to Home</button><button class="btn gold" id="goOnBtn">Keep fighting</button></div></div></div>
 
 <!-- Tutorial -->
@@ -1215,6 +1222,10 @@ $('#howBtn').onclick = () => { afterPlace = 'train'; if (AND) { S('r_click', .4)
 $('#cardsBtn').onclick = () => { S('r_click', .3); openTutorial(); };
 $('#labBtn').onclick = () => { S('r_click', .3); openLab(); };
 $('#labClose').onclick = () => { S('r_click', .3); closeLab(); };
+/* the music volume control (Home + Pause): one value, saved on the phone; on Home a few seconds play so you hear it */
+function volShow(v){ document.querySelectorAll('.vol').forEach(l => { const i = l.querySelector('input'); i.value = v; i.style.setProperty('--p', v + '%'); l.querySelector('.volN').textContent = v === 0 ? 'Off' : v; }); }
+{ let v = 60; try { if (AND && AND.musicVol) v = AND.musicVol(); } catch(e){} volShow(v);
+  document.querySelectorAll('.vol input').forEach(i => i.oninput = () => { const v = +i.value; volShow(v); try { if (AND && AND.setMusicVol) AND.setMusicVol(v, mode === 'home'); } catch(e){} }); }
 $('#sndBtn').onclick = () => { soundOn = !soundOn; if (AND) AND.setSound(soundOn); $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off'; S('r_click', .3); };
 $('#openBtn').onclick = () => { if (AND) AND.opening(); };
 $('#pauseBtn').onclick = () => { S('r_click', .3); pauseFight(); };
