@@ -78,9 +78,19 @@ public final class Tests {
                     f.f[0].hitsLanded + " jabs landed, " + byTimingOnly + " if energy did not count");
         }
         {
-            Driver hold = script(1, Command.guard(true));
-            Fight f = scripted(hold, IDLE, 400);
-            check("holding guard drains energy and the guard drops", f.f[0].state != Fighter.State.GUARD, "state " + f.f[0].state + " energy " + f.f[0].energy);
+            // founder, Nov 18: a guard that nothing hits builds energy back (it does not drain)
+            Driver spendThenHold = script(1, Command.jab(Command.LEFT, false), 20, Command.jab(Command.LEFT, false), 40, Command.jab(Command.LEFT, false), 60, Command.guard(true));
+            Fight f = scripted(spendThenHold, IDLE, 62);
+            int low = f.f[0].energy;
+            for (int i = 0; i < 120; i++) f.step();
+            check("a guard that nothing hits builds energy back and stays up", f.f[0].state == Fighter.State.GUARD && f.f[0].energy > low,
+                    "state " + f.f[0].state + " energy " + low + " -> " + f.f[0].energy);
+        }
+        {
+            // ...but steady punches into the guard wear it down (no recovery right after a block)
+            Object[] jabs = new Object[60]; for (int i = 0; i < 30; i++) { jabs[i * 2] = 1 + i * 17; jabs[i * 2 + 1] = Command.jab(i % 2, false); }
+            Fight f = scripted(script(1, Command.guard(true)), script(jabs), 30 * 17);
+            check("steady punches into a guard wear its energy down", f.f[0].energy < Rules.ENERGY - 400, "energy " + f.f[0].energy + " state " + f.f[0].state);
         }
 
         // ---- every fight ends ----

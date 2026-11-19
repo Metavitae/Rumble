@@ -43,6 +43,9 @@ class Part(val mesh: Mesh, val mat: Mat, x: Float, y: Float, z: Float, rx: Float
         if (rx != 0f) Matrix.rotateM(it, 0, Node.deg(rx), 1f, 0f, 0f); if (ry != 0f) Matrix.rotateM(it, 0, Node.deg(ry), 0f, 1f, 0f); if (rz != 0f) Matrix.rotateM(it, 0, Node.deg(rz), 0f, 0f, 1f)
         if (sx != 1f || sy != 1f || sz != 1f) Matrix.scaleM(it, 0, sx, sy, sz) }
     var shadow = true
+    var hidden = false
+    /** 1, 2 or 3: this piece comes off when the robot is down to 75%, 50%, 25% health (looks only). 0 = stays on. */
+    var stage = 0
 }
 
 /** Robot looks shared by every robot of a team: paint (enamel), and the fixed chrome, gunmetal, gold, eyes, lamps, flag. */
@@ -122,7 +125,16 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
 
     init { build() }
 
-    fun reset() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
+    private fun allNodes(n: Node, out: ArrayList<Node>): ArrayList<Node> { out.add(n); for (k in n.kids) allNodes(k, out); return out }
+    var lostStage = 0
+    /** The pieces of this damage stage come off: each with its matrix (ring units) at this moment. */
+    fun breakOff(stage: Int): List<Pair<Part, FloatArray>> {
+        val out = ArrayList<Pair<Part, FloatArray>>()
+        for (n in allNodes(root, ArrayList())) for (pt in n.parts) if (pt.stage == stage && !pt.hidden) {
+            pt.hidden = true; val m = FloatArray(16); Matrix.multiplyMM(m, 0, n.world, 0, pt.local, 0); out.add(pt to m) }
+        return out
+    }
+    fun reset() { lostStage = 0; for (n in allNodes(root, ArrayList())) for (pt in n.parts) pt.hidden = false; rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         posX = homeX; posZ = 0f; yaw = if (facing > 0) (PI / 2).toFloat() else (-PI / 2).toFloat(); feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun changeModel(m: Int) { if (m == model) return; model = m; build(); reset() }
     fun play(pose: String, dur: Float, pk: Float, weight: Float = 1f) { act = Act(pose, dur, pk, weight) }
@@ -154,19 +166,22 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         for ((r, y) in listOf(.15f to .05f, .165f to .11f, .18f to .17f)) p(torso, M.cyl(r, r, .05f, 28), m.gun, 0f, y)
         val chest = torso.add(Node(0f, .2f, 0f))
         p(chest, M.rb(.66f, .4f, .36f, .09f), m.enamel, 0f, .2f); p(chest, M.rb(.72f, .11f, .4f, .05f), m.chrome, 0f, .37f)
-        p(chest, M.cyl(.105f, .105f, .04f, 32), m.gold, 0f, .2f, .18f, P); p(chest, M.cyl(.07f, .07f, .05f, 32), m.lamp, 0f, .2f, .19f, P)
+        p(chest, M.cyl(.105f, .105f, .04f, 32), m.gold, 0f, .2f, .18f, P).stage = 3; p(chest, M.cyl(.07f, .07f, .05f, 32), m.lamp, 0f, .2f, .19f, P).stage = 3
         for (s in intArrayOf(1, -1)) for (i in 0..2) p(chest, M.rb(.12f, .026f, .03f, .01f), m.gun, s * .22f, .1f + i * .05f, .175f)
         p(chest, M.cyl(.065f, .075f, .09f, 20), m.gun, 0f, .46f)
         head = chest.add(Node(0f, .49f, 0f))
         p(head, M.rb(.28f, .27f, .3f, .075f), m.chrome, 0f, .14f); p(head, M.rb(.22f, .16f, .04f, .015f), m.gun, 0f, .11f, .14f)
         for (s in intArrayOf(1, -1)) p(head, M.rb(.075f, .032f, .02f, .008f), m.eye, s * .055f, .15f, .162f, 0f, 0f, s * .26f)
         for (i in 0..2) p(head, M.rb(.1f, .012f, .02f, .005f), m.chrome, 0f, .055f + i * .017f, .161f)
-        p(head, M.rb(.06f, .085f, .33f, .025f), m.enamel, 0f, .29f, -.005f)
-        for (s in intArrayOf(1, -1)) { p(head, M.cyl(.06f, .06f, .04f, 24), m.gold, s * .155f, .14f, 0f, 0f, 0f, P); p(head, M.cyl(.01f, .01f, .15f, 8), m.chrome, s * .165f, .27f, -.02f); p(head, M.sph(.022f, 12, 10), m.lamp, s * .165f, .35f, -.02f) }
+        p(head, M.rb(.06f, .085f, .33f, .025f), m.enamel, 0f, .29f, -.005f).stage = 1
+        for (s in intArrayOf(1, -1)) { p(head, M.cyl(.06f, .06f, .04f, 24), m.gold, s * .155f, .14f, 0f, 0f, 0f, P)
+            val an = p(head, M.cyl(.01f, .01f, .15f, 8), m.chrome, s * .165f, .27f, -.02f); val la = p(head, M.sph(.022f, 12, 10), m.lamp, s * .165f, .35f, -.02f)
+            if (s < 0) { an.stage = 1; la.stage = 1 } }
         for (s in intArrayOf(1, -1)) {
             val sh = chest.add(Node(s * .43f, .3f, 0f))
-            p(sh, M.sph(.19f, 32, 20), m.enamel, s * .03f, .04f, 0f, sx = 1.05f, sy = .9f); p(sh, M.tor(.172f, .022f, 12, 40), m.chrome, s * .03f, .04f, 0f, 0f, P)
-            p(sh, M.pl(.13f, .078f), m.flag, s * .236f, .03f, 0f, 0f, s * P).shadow = false
+            val dome = p(sh, M.sph(.19f, 32, 20), m.enamel, s * .03f, .04f, 0f, sx = 1.05f, sy = .9f); val band = p(sh, M.tor(.172f, .022f, 12, 40), m.chrome, s * .03f, .04f, 0f, 0f, P)
+            val fl = p(sh, M.pl(.13f, .078f), m.flag, s * .236f, .03f, 0f, 0f, s * P); fl.shadow = false
+            if (s > 0) { dome.stage = 2; band.stage = 2; fl.stage = 2 }
             p(sh, M.cyl(.07f, .07f, .3f, 20), m.gun, 0f, -.17f)
             val el = sh.add(Node(0f, -.34f, 0f))
             p(el, M.sph(.08f, 20, 14), m.chrome); p(el, M.cyl(.088f, .12f, .3f, 28), m.chrome, 0f, -.18f); p(el, M.tor(.118f, .026f, 12, 32), m.enamel, 0f, -.3f, 0f, P)
@@ -195,20 +210,22 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         for ((w, y) in listOf(.28f to .05f, .31f to .11f, .34f to .17f)) p(torso, M.rb(w, .05f, w * .78f, .012f), m.gun, 0f, y)
         val chest = torso.add(Node(0f, .2f, 0f))
         p(chest, M.rb(.74f, .42f, .38f, .03f), m.enamel, 0f, .2f); p(chest, M.rb(.78f, .08f, .4f, .02f), m.chrome, 0f, .38f)
-        for (i in 0..2) p(chest, M.rb(.4f, .03f, .02f, .008f), m.chrome, 0f, .1f + i * .05f, .195f)
-        for (s in intArrayOf(1, -1)) { p(chest, M.cyl(.055f, .055f, .03f, 28), m.gold, s * .22f, .29f, .19f, P); p(chest, M.cyl(.038f, .038f, .04f, 28), m.lamp, s * .22f, .29f, .195f, P); p(chest, M.cyl(.03f, .03f, .16f, 14), m.chrome, s * .12f, .42f, -.25f) }
+        for (i in 0..2) p(chest, M.rb(.4f, .03f, .02f, .008f), m.chrome, 0f, .1f + i * .05f, .195f).stage = 3
+        for (s in intArrayOf(1, -1)) { val g3 = p(chest, M.cyl(.055f, .055f, .03f, 28), m.gold, s * .22f, .29f, .19f, P); val l3 = p(chest, M.cyl(.038f, .038f, .04f, 28), m.lamp, s * .22f, .29f, .195f, P)
+            if (s > 0) { g3.stage = 3; l3.stage = 3 }; p(chest, M.cyl(.03f, .03f, .16f, 14), m.chrome, s * .12f, .42f, -.25f) }
         p(chest, M.rb(.42f, .3f, .12f, .02f), m.gun, 0f, .24f, -.23f); p(chest, M.rb(.15f, .08f, .15f, .02f), m.gun, 0f, .46f)
         head = chest.add(Node(0f, .49f, 0f))
         p(head, M.rb(.3f, .24f, .3f, .025f), m.enamel, 0f, .13f); p(head, M.rb(.31f, .04f, .31f, .01f), m.chrome, 0f, .2f); p(head, M.rb(.26f, .1f, .06f, .015f), m.chrome, 0f, .05f, .13f)
         for (i in 0..3) p(head, M.rb(.012f, .06f, .02f, .004f), m.gun, -.06f + i * .04f, .05f, .162f)
         p(head, M.rb(.23f, .042f, .02f, .008f), m.eye, 0f, .145f, .155f)
         for (s in intArrayOf(1, -1)) p(head, M.rb(.04f, .11f, .13f, .01f), m.gun, s * .165f, .12f)
-        p(head, M.cyl(.012f, .012f, .16f, 8), m.chrome, 0f, .33f, -.05f); p(head, M.tor(.04f, .008f, 8, 24), m.chrome, 0f, .39f, -.05f); p(head, M.sph(.022f, 12, 10), m.lamp, 0f, .42f, -.05f)
+        p(head, M.cyl(.012f, .012f, .16f, 8), m.chrome, 0f, .33f, -.05f).stage = 1; p(head, M.tor(.04f, .008f, 8, 24), m.chrome, 0f, .39f, -.05f).stage = 1; p(head, M.sph(.022f, 12, 10), m.lamp, 0f, .42f, -.05f).stage = 1
         for (s in intArrayOf(1, -1)) {
             val sh = chest.add(Node(s * .45f, .3f, 0f))
-            p(sh, M.rb(.28f, .2f, .3f, .03f), m.enamel, s * .05f, .05f); p(sh, M.rb(.285f, .035f, .305f, .01f), m.chrome, s * .05f, .12f)
-            for ((y, z) in listOf(-.02f to .1f, -.02f to -.1f, .08f to .1f, .08f to -.1f)) p(sh, M.sph(.014f, 8, 6), m.chrome, s * .192f, y - .03f, z)
-            p(sh, M.pl(.13f, .078f), m.flag, s * .194f, .04f, 0f, 0f, s * P).shadow = false
+            val st2 = if (s > 0) 2 else 0
+            p(sh, M.rb(.28f, .2f, .3f, .03f), m.enamel, s * .05f, .05f).stage = st2; p(sh, M.rb(.285f, .035f, .305f, .01f), m.chrome, s * .05f, .12f).stage = st2
+            for ((y, z) in listOf(-.02f to .1f, -.02f to -.1f, .08f to .1f, .08f to -.1f)) p(sh, M.sph(.014f, 8, 6), m.chrome, s * .192f, y - .03f, z).stage = st2
+            val fl = p(sh, M.pl(.13f, .078f), m.flag, s * .194f, .04f, 0f, 0f, s * P); fl.shadow = false; fl.stage = st2
             p(sh, M.rb(.12f, .3f, .12f, .02f), m.gun, 0f, -.17f)
             val el = sh.add(Node(0f, -.34f, 0f))
             p(el, M.cyl(.07f, .07f, .15f, 18), m.chrome, 0f, 0f, 0f, 0f, 0f, P); p(el, M.rb(.2f, .3f, .2f, .025f), m.enamel, 0f, -.19f)

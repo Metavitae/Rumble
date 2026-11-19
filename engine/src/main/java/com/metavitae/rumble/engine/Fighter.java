@@ -23,6 +23,7 @@ public final class Fighter {
     public int damageDealt;
     public int hitsLanded;
     public int lastHitTaken = -1000; // tick, for the head-snap in the pose
+    public int lastBlocked = -1000;  // tick of the last punch this robot's guard stopped
 
     Fighter(int index) { this.index = index; }
 

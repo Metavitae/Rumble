@@ -132,6 +132,7 @@ public final class Fight {
                     dmg = dmg / Rules.BLOCK_DEN;
                     damageTo[t] += dmg;
                     f[t].energy = Math.max(0, f[t].energy - Rules.BLOCK_COST);
+                    f[t].lastBlocked = tick;
                     events.add(new Event(tick, Outcome.BLOCKED, i, t, a.hand, a.head, a.heavy, dmg));
                 } else {
                     boolean counter = wasWindingHay[t] && !strikes[t];
@@ -226,7 +227,7 @@ public final class Fight {
                 if (++x.timer >= x.recoverFor) x.enter(Fighter.State.IDLE, 0);
                 break;
             case GUARD:
-                x.energy -= Rules.GUARD_DRAIN_PER_TICK;
+                if (tick - x.lastBlocked > Rules.GUARD_REST_TICKS) x.energy = Math.min(Rules.ENERGY, x.energy + Rules.REGEN_PER_TICK);
                 if (x.energy < Rules.GUARD_MIN) { x.energy = Math.max(0, x.energy); x.enter(Fighter.State.IDLE, 0); }
                 break;
             case IDLE:

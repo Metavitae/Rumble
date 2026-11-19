@@ -33,7 +33,9 @@ public final class Rules {
 
     // Energy costs and recovery
     public static final int COST_JAB = 80, COST_HAY = 200, COST_SLIP = 150;
-    public static final int GUARD_DRAIN_PER_TICK = 5;
+    /** Founder, Nov 18: guarding costs energy only when it stops a punch; a guard that nothing hits builds energy back
+     *  like standing still. For GUARD_REST_TICKS after a block it does not recover, so steady punches still wear it down. */
+    public static final int GUARD_REST_TICKS = 30;
     /** Guarding with this little energy left drops the guard. */
     public static final int GUARD_MIN = 1;
     public static final int REGEN_PER_TICK = 4;

@@ -36,7 +36,7 @@ class Tex(var bmp: Bitmap) {
  * reflects and the enamel paint has a clear-coat shine. Colours are worked out in linear light and tone-mapped.
  */
 object Shade {
-    var lit = 0; var flat = 0; var cam = 0
+    var lit = 0; var flat = 0; var cam = 0; var cam4 = 0
     private const val LIT_V = """
 uniform mat4 uMVP; uniform mat4 uM; attribute vec3 aP; attribute vec3 aN; attribute vec2 aT;
 varying vec3 vW; varying vec3 vN; varying vec2 vT;
@@ -81,7 +81,9 @@ void main(){ float a = uC.a; if (uSoft > 0.5){ float d = length(vT - vec2(0.5))*
     private const val CAM_V = "attribute vec2 p; attribute vec2 t; varying vec2 v; void main(){ v=t; gl_Position=vec4(p,0.0,1.0); }"
     private const val CAM_F = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 v; uniform samplerExternalOES s; void main(){ gl_FragColor=vec4(texture2D(s,v).rgb,1.0); }"
 
-    fun init() { lit = program(LIT_V, LIT_F); flat = program(FLAT_V, FLAT_F); cam = program(CAM_V, CAM_F); loc.clear() }
+    /** the camera picture drawn through the steadied view: its corners arrive already placed (x, y, z, w) */
+    private const val CAM4_V = "attribute vec4 p; attribute vec2 t; varying vec2 v; void main(){ v=t; gl_Position=p; }"
+    fun init() { lit = program(LIT_V, LIT_F); flat = program(FLAT_V, FLAT_F); cam = program(CAM_V, CAM_F); cam4 = program(CAM4_V, CAM_F); loc.clear() }
     private val loc = HashMap<String, Int>()
     fun u(p: Int, n: String): Int = loc.getOrPut("$p/$n") { GLES20.glGetUniformLocation(p, n) }
     fun a(p: Int, n: String): Int = loc.getOrPut("$p@$n") { GLES20.glGetAttribLocation(p, n) }
