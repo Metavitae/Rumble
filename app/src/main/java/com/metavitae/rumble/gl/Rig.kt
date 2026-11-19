@@ -316,6 +316,9 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         for (n in listOf(head, torso, hips, fiL, fiR, elL, elR, knL, knR, anL, anR)) { n.pos(o); lo = min(lo, o[1] - .12f) }
         return lo }
 
+    /** back on its feet for the knockout replay (keeps the pieces it has lost) */
+    fun unrag() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
+        feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun startRag(omega: Float, onLand: () -> Unit) {
         act = null; drive = null; eyeTarget = 0f
         val back = -(posX * sin(yaw) + posZ * cos(yaw))

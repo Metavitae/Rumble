@@ -118,14 +118,34 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private var fallStarted = false
     var onLanded: (() -> Unit)? = null
 
+    // ---- the knockout film (founder, Nov 19: "the replay of the KOs... all of them should have it", "a brief celebration
+    //      for the winner", "at the end of the match a bigger celebration"): the fall live, then a REPLAY of the last
+    //      seconds in slow motion with three zoom-ins on the last blow, the fall again slower, then the winner celebrates.
+    private class Hist(val tick: Int, val snap: IntArray)
+    private val hist = ArrayDeque<Hist>(); private val histEv = ArrayList<IntArray>()
+    private enum class Film { NONE, FALL, REPLAY, SLOWFALL, CELEBRATE }
+    private var film = Film.NONE; private var filmT = 0f; private var replayTick = 0f; private var replayFrom = 0; private var koTick = 0; private var replayEv = 0
+    private var filmSent = ""
+    /** the match is won with this knockout: the bigger celebration (the page says so at the knockout) */
+    @Volatile var bigWin = false
+    /** "replay", "celebrate", "done" for the page */
+    var onFilm: ((String) -> Unit)? = null
+    private val filmCam get() = film == Film.REPLAY || film == Film.SLOWFALL || film == Film.CELEBRATE
+    private val botCountry = arrayOf("MX", "CA")
+    private class Bit(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val r: Float, val g: Float, val b: Float, var spin: Float)
+    private val confetti = ArrayList<Bit>()
+    private var confT = 0f; private var fireT = 0f
+    private val filmEye = FloatArray(3); private val filmLook = FloatArray(3); private var filmFresh = true
+
     // ---- space view: the phone's turning swings the view
     private val sm = a.getSystemService(SensorManager::class.java)
     private var yaw0 = Float.NaN; @Volatile private var phoneYaw = 0f; @Volatile private var phonePitch = 0f
     private val rot = FloatArray(9); private val ori = FloatArray(3)
 
     fun looks(i: Int, model: Int, paint: Int, country: String) = view.queueEvent {
-        bots[i].changeModel(model); looks[i].paint(paint); Flags.draw(country, flagTex[i].bmp); flagTex[i].dirty = true; ring.pads[i].r = looks[i].enamel.r; ring.pads[i].g = looks[i].enamel.g; ring.pads[i].b = looks[i].enamel.b }
-    fun resetFight() = view.queueEvent { for (b in bots) b.reset(); pieces.clear(); puffs.clear(); recoil.fill(0f); fallStarted = false; ko = null; events.clear(); prevSt.forEach { it.fill(-1) } }
+        botCountry[i] = country; bots[i].changeModel(model); looks[i].paint(paint); Flags.draw(country, flagTex[i].bmp); flagTex[i].dirty = true; ring.pads[i].r = looks[i].enamel.r; ring.pads[i].g = looks[i].enamel.g; ring.pads[i].b = looks[i].enamel.b }
+    fun resetFight() = view.queueEvent { for (b in bots) b.reset(); pieces.clear(); puffs.clear(); recoil.fill(0f); fallStarted = false; ko = null; events.clear(); prevSt.forEach { it.fill(-1) }
+        film = Film.NONE; hist.clear(); histEv.clear(); confetti.clear(); bigWin = false; filmSent = ""; filmFresh = true }
     fun startEntrance() = view.queueEvent { for (b in bots) { b.reset(); b.base = "crouch"; b.cur = Poses.all.getValue("crouch").copy(); b.k = 5f; b.bobAmp = .25f; b.eye = 0f; b.eyeTarget = 0f }
         Thread { Thread.sleep(300); view.queueEvent { bots[0].base = "hero"; bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = "hero"; bots[1].eyeTarget = 1f }
             Thread.sleep(1300); view.queueEvent { for (b in bots) { b.base = "guard"; b.k = 12f; b.bobAmp = 1f } } }.start() }
@@ -172,12 +192,13 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         fpOn = firstPerson && phase == Phase.PLACED
         bots[0].head.visible = !fpOn
-        if (fpOn) { tracking = true; fpCamera(dt) }
+        if (filmCam) { tracking = true; filmCamera(dt) }
+        else if (fpOn) { tracking = true; fpCamera(dt) }
         else { fpFresh = true
             if (ar) { if (!arFrame()) { lostRoom(true); tracking = false; return }; lostRoom(false); tracking = true }
             else spaceCamera()
             if (phase != Phase.PLACED) { drawAim(); return } }
-        val inAr = ar && !fpOn
+        val inAr = ar && !fpOn && !filmCam
 
         // the ring's place in the world: AR = the anchor, turned to face you, at its real size; space = the middle
         val s = if (inAr) sizeM / ring.RING else 1f
@@ -193,6 +214,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             b.hips.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .26f)); b.fiL.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)); b.fiR.pos(o); ring.spheres.add(floatArrayOf(o[0], o[1], o[2], .11f)) }
         ring.step(dt)
         if (inAr) insideCheck() else { ghost[0] = false; ghost[1] = false }
+        stepConfetti(dt)
         stepSparks(dt)
         drawScene()
     }
@@ -319,6 +341,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         if (snap != null && ko == null) {
             val tick = snap[0] + min(6f, (System.nanoTime() - run.snapNs) / 1e9f * 60f)
             fwT = tick / 60f
+            if (hist.isEmpty() || hist.last().tick != snap[0]) { hist.addLast(Hist(snap[0], snap.copyOf())); while (hist.size > 220) hist.removeFirst() }
             for (i in 0..1) { val o = 2 + i * 10; val st = snap[o + 2]
                 if (prevSt[i][2] != st || (st == 1 && prevSt[i][6] != snap[o + 6])) startTick[i] = snap[0] - snap[o + 3]
                 for (k in 0 until 10) prevSt[i][k] = snap[o + k]
@@ -330,13 +353,15 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 val hp = snap[o]; val want = when { hp <= 250 -> 3; hp <= 500 -> 2; hp <= 750 -> 1; else -> 0 }
                 while (bots[i].lostStage < want) { bots[i].lostStage++; breakOff(bots[i], bots[i].lostStage) } }
         } else if (!entrance) fwT += dt
-        while (true) { val e = events.poll() ?: break; onEvent(e) }
+        while (true) { val e = events.poll() ?: break; if (film == Film.NONE) { histEv.add(e.copyOf()); if (histEv.size > 80) histEv.removeAt(0) }; onEvent(e) }
         val k = ko
         if (k != null && !fallStarted) { fallStarted = true; bots[k[0]].drive = null
+            koTick = hist.lastOrNull()?.tick ?: 0; film = Film.FALL; filmT = 0f
             bots[k[1]].startRag(1.6f) { val p = FloatArray(3); bots[k[1]].hips.pos(p); burst(p, 30, false); ring.kick(.03f); onLanded?.invoke() } }
-        footwork(fwT, frozen = k != null)
+        if (k != null) stepFilm(dt, k)
+        if (film != Film.REPLAY) footwork(fwT, frozen = k != null)
         for (i in 0..1) recoil[i] *= exp(-5 * dt)
-        for (b in bots) b.update(dt, t)
+        for ((i, b) in bots.withIndex()) b.update(if (film == Film.SLOWFALL && k != null && i == k[1]) dt * .33f else dt, t)
         stepPieces(dt)
     }
     private var glowT = 0f
@@ -347,6 +372,87 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         val f = FloatArray(3); (if (heavy != h1) b.fiR else b.fiL).pos(f)   // the same arm the tell pulls back
         puffs.add(floatArrayOf(f[0], f[1], f[2], 0f, .16f, (if (heavy) .34f else .22f) * (.6f + .6f * p), if (heavy) 1f else 2f))
     }
+    private fun filmSay(s: String) { if (filmSent.contains("|$s")) return; filmSent += "|$s"; onFilm?.invoke(s) }
+    private fun stepFilm(dt: Float, k: IntArray) {
+        filmT += dt
+        when (film) {
+            Film.FALL -> if (filmT > 2.4f) {
+                val first = hist.firstOrNull()?.tick ?: koTick
+                if (koTick - first < 20) { film = Film.SLOWFALL; filmT = 2.5f; return }      // nothing to replay: straight to the winner
+                replayFrom = max(first, koTick - 110); replayTick = replayFrom.toFloat()
+                replayEv = histEv.indexOfFirst { it[0] >= replayFrom }.let { if (it < 0) histEv.size else it }
+                for (b in bots) b.unrag(); prevSt.forEach { it.fill(-1) }; recoil.fill(0f)
+                film = Film.REPLAY; filmT = 0f; filmFresh = true; filmSay("replay") }
+            Film.REPLAY -> {
+                replayTick += dt * 60f * .42f
+                val h = hist.lastOrNull { it.tick <= replayTick } ?: hist.first()
+                val s = h.snap
+                for (i in 0..1) { val o = 2 + i * 10; val st = s[o + 2]
+                    if (prevSt[i][2] != st || (st == 1 && prevSt[i][6] != s[o + 6])) startTick[i] = s[0] - s[o + 3]
+                    for (q in 0 until 10) prevSt[i][q] = s[o + q]
+                    bots[i].driveFrom(st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 4], s[o + 5] == 1, s[o + 6] == 1, s[o + 7], s[o + 8]) }
+                while (replayEv < histEv.size && histEv[replayEv][0] <= replayTick) { onEvent(histEv[replayEv]); replayEv++ }
+                footwork(replayTick / 60f, frozen = false)
+                if (replayTick >= koTick) { bots[k[0]].drive = null
+                    bots[k[1]].startRag(1.6f) { val p = FloatArray(3); bots[k[1]].hips.pos(p); burst(p, 30, false); ring.kick(.03f) }
+                    film = Film.SLOWFALL; filmT = 0f }
+            }
+            Film.SLOWFALL -> if (filmT > 3.4f) { film = Film.CELEBRATE; filmT = 0f; confT = if (bigWin) 4.5f else 1.4f; fireT = if (bigWin) 3.6f else 0f
+                val w = bots[k[0]]; w.unrag(); w.base = "victory"; w.k = 8f; w.bobAmp = 2.4f; filmFresh = true; filmSay("celebrate") }
+            Film.CELEBRATE -> {
+                val w = bots[k[0]]
+                if (confT > 0f) { confT -= dt; repeat(if (bigWin) 6 else 3) { spawnConfetti(k[0]) } }
+                if (fireT > 0f) { fireT -= dt; if ((fireT * 3f).toInt() != ((fireT + dt) * 3f).toInt()) {
+                    val p = floatArrayOf((rnd() - .5f) * 3f, 2.6f + rnd() * .8f, (rnd() - .5f) * 2f); burst(p, 70, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.2f, 1f)) } }
+                w.bobAmp = if (bigWin) 2.4f + sin(t * 7f) else 2.2f
+                if (filmT > (if (bigWin) 5.0f else 2.4f)) filmSay("done")
+            }
+            else -> {}
+        }
+    }
+    private fun spawnConfetti(winner: Int) {
+        val cols = when (botCountry[winner]) { "MX" -> intArrayOf(0x006847, 0xF4F4F4, 0xCE1126); "CA" -> intArrayOf(0xD52B1E, 0xF4F4F4); else -> intArrayOf(0xB22234, 0xF4F4F4, 0x3C3B6E) }
+        val c = if (rnd() < .15f) 0xF3B630 else cols[(rnd() * cols.size).toInt().coerceAtMost(cols.size - 1)]
+        val o = FloatArray(3); bots[winner].head.pos(o)
+        confetti.add(Bit(o[0] + (rnd() - .5f) * 3f, 2.8f + rnd() * 1.2f, o[2] + (rnd() - .5f) * 3f, (rnd() - .5f) * .6f, -.2f - rnd() * .4f, (rnd() - .5f) * .6f, 3.5f, ((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f, rnd() * 6f))
+        if (confetti.size > 360) confetti.removeAt(0)
+    }
+    private fun stepConfetti(dt: Float) { val it = confetti.iterator(); while (it.hasNext()) { val b = it.next(); b.life -= dt; if (b.life <= 0f || b.y < 0f) { it.remove(); continue }
+        b.vy = max(b.vy - .9f * dt, -.9f); b.x += (b.vx + sin(t * 3f + b.spin) * .25f) * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.spin += dt * 5f } }
+    private fun drawConfetti() {
+        if (confetti.isEmpty()) return
+        GLES20.glDisable(GLES20.GL_CULL_FACE); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glUseProgram(Shade.flat)
+        val pl = M.pl(1f, 1f); val aP = Shade.a(Shade.flat, "aP"); val aT = Shade.a(Shade.flat, "aT")
+        GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 0f)
+        for (b in confetti) { Matrix.setIdentityM(tmp, 0); Matrix.translateM(tmp, 0, b.x, b.y, b.z); Matrix.rotateM(tmp, 0, b.spin * 57f, .3f, 1f, .2f); Matrix.scaleM(tmp, 0, .07f, .045f, 1f)
+            Matrix.multiplyMM(mm, 0, base, 0, tmp, 0); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
+            GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), b.r, b.g, b.b, 1f)
+            pl.bind(aP, -1, aT); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pl.count); off(aP, -1, aT) }
+    }
+    /** the film's own camera (the arena around the ring, like first person): close on the last blow, then on the winner */
+    private fun filmCamera(dt: Float) {
+        val k = ko ?: return
+        val w = bots[k[0]]; val l = bots[k[1]]
+        val tgt = FloatArray(3); val o = FloatArray(3)
+        var dist: Float; var ang: Float; var up: Float
+        if (film == Film.CELEBRATE) { w.head.pos(tgt); tgt[1] -= .35f; dist = if (bigWin) 3.1f else 2.5f; ang = t * (if (bigWin) .45f else .3f); up = .25f }
+        else { l.head.pos(tgt); w.head.pos(o)
+            val p = if (film == Film.REPLAY) ((replayTick - replayFrom) / (koTick - replayFrom).toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f) else 1f
+            // three zoom-ins on the way to the knockout blow (cuts, like a TV replay), wider again for the slow fall
+            dist = if (film == Film.SLOWFALL) 2.8f else when { p < .5f -> 3.3f; p < .72f -> 2.3f; p < .88f -> 1.6f; else -> 1.05f }
+            val ax = o[0] - tgt[0]; val az = o[2] - tgt[2]; ang = atan2(ax, az) + 1.35f + (if (film == Film.SLOWFALL) filmT * .18f else 0f); up = .3f
+            if (film == Film.SLOWFALL) { l.hips.pos(tgt) } }
+        val ex = tgt[0] + sin(ang) * dist; val ey = tgt[1] + .3f + up * dist + .15f; val ez = tgt[2] + cos(ang) * dist
+        val cut = film == Film.REPLAY
+        val kk = if (filmFresh || cut) 1f else 1 - exp(-dt / .25f); filmFresh = false
+        filmEye[0] += (ex - filmEye[0]) * kk; filmEye[1] += (ey - filmEye[1]) * kk; filmEye[2] += (ez - filmEye[2]) * kk
+        filmLook[0] += (tgt[0] - filmLook[0]) * kk; filmLook[1] += (tgt[1] + .3f - filmLook[1]) * kk; filmLook[2] += (tgt[2] - filmLook[2]) * kk
+        eye[0] = filmEye[0]; eye[1] = filmEye[1]; eye[2] = filmEye[2]
+        Matrix.setLookAtM(viewM, 0, eye[0], eye[1], eye[2], filmLook[0], filmLook[1], filmLook[2], 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, 40f, w2h(), .05f, 80f)
+        Matrix.multiplyMM(vp, 0, proj, 0, viewM, 0)
+    }
+    private fun w2h() = w / h.toFloat().coerceAtLeast(1f)
     private fun onEvent(e: IntArray) {   // tick, type, by, to, hand, head, heavy, dmg
         val type = e[1]; val to = e[3].coerceIn(0, 1); val tgt = bots[to]; val p = FloatArray(3)
         when (type) {
@@ -384,7 +490,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glEnable(GLES20.GL_CULL_FACE); GLES20.glCullFace(GLES20.GL_BACK)
         // soft shadows first (the table / mat), then the solid things
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false)
-        if (ar && !fpOn) shadowAt(0f, -.299f, 0f, 3.4f, .45f)
+        if (ar && !fpOn && !filmCam) shadowAt(0f, -.299f, 0f, 3.4f, .45f)
         for (b in bots) { val o = FloatArray(3); b.hips.pos(o); shadowAt(o[0], .004f, o[2], if (b.rag != null) .9f else .42f, .5f) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(Shade.lit); setLights()
@@ -400,6 +506,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             uAlphaNow = .22f; for ((i, b) in bots.withIndex()) if (ghost[i]) drawNode(b.root, b); uAlphaNow = 1f
             GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND) }
         drawPuffs()
+        drawConfetti()
         // sparks: glowing points
         if (sparks.isNotEmpty()) {
             GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); GLES20.glDepthMask(false); GLES20.glUseProgram(Shade.flat)
@@ -421,7 +528,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         GLES20.glUniform3f(Shade.u(p, "uKeyCol"), 1.6f, 1.5f, 1.35f)
         val a = looks[0].enamel; val b = looks[1].enamel
         GLES20.glUniform3f(Shade.u(p, "uRimA"), a.r * a.r, a.g * a.g, a.b * a.b); GLES20.glUniform3f(Shade.u(p, "uRimB"), b.r * b.r, b.g * b.g, b.b * b.b)
-        GLES20.glUniform1f(Shade.u(p, "uExp"), 1.05f); GLES20.glUniform1f(Shade.u(p, "uDark"), if (ar && !fpOn) 0f else 1f)
+        GLES20.glUniform1f(Shade.u(p, "uExp"), 1.05f); GLES20.glUniform1f(Shade.u(p, "uDark"), if (ar && !fpOn && !filmCam) 0f else 1f)
     }
     private fun drawNode(n: Node, b: Robot) {
         if (!n.visible) return

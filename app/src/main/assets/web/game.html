@@ -186,6 +186,11 @@ body.film .hud,body.film .thumbs{opacity:0}
 .vol input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p,60%),rgba(168,173,200,.28) var(--p,60%))}
 .vol input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--gold);border:3px solid var(--outline);box-shadow:0 2px 0 var(--outline)}
 .vol .volN{min-width:3ch;text-align:right;color:var(--ink);font-weight:700}
+#replayTag{position:fixed;top:max(14px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:8px;
+  font-family:var(--display);font-size:20px;letter-spacing:.12em;color:#fff;background:rgba(12,15,31,.78);border:1px solid var(--line);border-radius:6px;padding:4px 12px;pointer-events:none}
+#replayTag i{width:12px;height:12px;border-radius:50%;background:#e0303a;animation:rec 1s steps(2,end) infinite}
+@keyframes rec{50%{opacity:.2}}
+#replayTag[hidden]{display:none}
 .dlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .dlist li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(168,173,200,.28);border-radius:4px;font-family:var(--cond);font-weight:700;letter-spacing:.05em}
 .dlist li img{width:22px;height:15px;object-fit:cover;border-radius:2px}
@@ -224,7 +229,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 <!-- Home -->
 <!-- Home (founder, Nov 19: "At Home we only see the name of the game, Settings and the Fight button") -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.7</div>
+  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.8</div>
     <div class="homeActs"><button class="btn gold big" id="fightBtn">Fight!</button><button class="btn" id="setBtn">Settings</button></div></div>
 </div>
 
@@ -280,6 +285,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
     <div class="lacts"><div class="dots" id="lDots"></div><button class="btn ghost" id="lSkip">Skip</button><button class="btn ghost" id="lLeave">Leave training</button></div></div>
 </div>
 <div class="slam ko" id="ko" hidden><div class="big">K.O.</div></div>
+<div id="replayTag" hidden><i></i>REPLAY</div>
 <div class="slam winner" id="winner" hidden><div class="band"><div class="sub" style="letter-spacing:.3em" id="wTop">Winner</div><div class="big" id="wName">YOU WIN!</div><div class="sub"><img id="wFlag" alt=""><span id="wMeta">Mexico</span></div></div></div>
 <div class="result" id="result" hidden>
   <div class="stats"><div><b id="stTime">0:00</b><span>Fight time</span></div><div><b id="stHits">0 / 0</b><span>Hits landed (you / it)</span></div><div><b id="stDmg">0 / 0</b><span>Damage dealt</span></div></div>
@@ -1515,14 +1521,23 @@ Object.assign(window.R, {
     // during a fight (phone inside a robot, camera lost the room): the hint line under the thumbs, for 3.5 s
     const h = $('#hint'); if (!h._orig) h._orig = h.textContent; h.textContent = msg; h.style.opacity = 1;
     clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = h._orig; h.style.opacity = 0; }, 3500); },
-  nLanded(){ if (mode !== 'film' || !nativeOn) return; S('r_fall1', 1); setTimeout(nativeWin, 800); },
+  nLanded(){ if (mode !== 'film' || !nativeOn) return; S('r_fall1', 1); },
+  // the knockout film from the native picture: the REPLAY, the winner's celebration, then the round / match result
+  nFilm(st){ if (mode !== 'film') return;
+    if (st === 'replay'){ $('#replayTag').hidden = false; S('r_whirr2', .5, .8); }
+    else if (st === 'celebrate'){ $('#replayTag').hidden = true; S('r_bell3', .7); if (nBigWin){ S('r_gong2', .6); setTimeout(() => S('r_bell3', .6), 500); } }
+    else if (st === 'done'){ $('#replayTag').hidden = true; nativeWin(); } },
 });
+let nBigWin = false;
 function nativeKO(r){
   film.r = r; mode = 'film'; releaseAll(); $('#pause').hidden = true; nWinner = r.w;
   screenFlash(); S('r_slam0', 1); S('r_gong1', .8); if (r.w === 1) buzz(160);
   slam($('#ko'), true); setTimeout(() => { $('#ko').hidden = true; }, 1300);
-  diary(`FILM knockout (native): ${r.w === 0 ? 'player' : 'computer'} wins at ${(r.t/60).toFixed(1)} s${r.ov ? ' (overheat)' : ''}`);
-  setTimeout(() => { if (mode === 'film') nativeWin(); }, 6000);   // in case the fall is not reported
+  // will this knockout win the match? then the bigger celebration
+  nBigWin = training ? false : (match.best <= 1 || match.wins[r.w] + 1 >= Math.floor(match.best / 2) + 1);
+  if (AND && AND.nBig) AND.nBig(nBigWin);
+  diary(`FILM knockout (native): ${r.w === 0 ? names[0] : names[1]} wins at ${(r.t/60).toFixed(1)} s${r.ov ? ' (overheat)' : ''}, replay then ${nBigWin ? 'the big match celebration' : 'a short celebration'}`);
+  setTimeout(() => { if (mode === 'film') { $('#replayTag').hidden = true; nativeWin(); } }, 24000);   // in case the film's end is not reported
 }
 /* a round is over but not the match: the winner of the round, the score, then the next round (the host decides; a
    joined phone waits for the host's next round) */

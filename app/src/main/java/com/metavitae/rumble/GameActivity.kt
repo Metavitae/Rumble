@@ -149,8 +149,8 @@ class GameActivity : ComponentActivity() {
         if (useAr && !hasCam()) { askCam.launch(Manifest.permission.CAMERA); return }
         val face = runCatching { android.graphics.Typeface.createFromAsset(assets, "web/fonts/bungee.ttf") }.getOrNull()
         val r = RingGL(this, useAr, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }
-        r.onLanded = { js("R.nLanded()") }
-        if (!r.resume()) { Diary.write(this, "AR could not start (${r.failed}), space view instead"); r.close(); val sp = RingGL(this, false, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }; sp.onLanded = { js("R.nLanded()") }; sp.resume(); attach(sp, "space"); return }
+        r.onLanded = { js("R.nLanded()") }; r.onFilm = { st -> js("R.nFilm('$st')") }
+        if (!r.resume()) { Diary.write(this, "AR could not start (${r.failed}), space view instead"); r.close(); val sp = RingGL(this, false, face) { msg -> js("R.nSay(${org.json.JSONObject.quote(msg)})") }; sp.onLanded = { js("R.nLanded()") }; sp.onFilm = { st -> js("R.nFilm('$st')") }; sp.resume(); attach(sp, "space"); return }
         attach(r, if (useAr) "arcore" else "space")
         Diary.write(this, "NATIVE picture: ${if (useAr) "Google AR" else "space view (Google AR: $st)"}")
     }
@@ -183,6 +183,8 @@ class GameActivity : ComponentActivity() {
         /** rounds: the page tells which round of how many is about to start (one music track per match) */
         @JavascriptInterface fun matchInfo(round: Int, best: Int) { matchRound = round; matchBest = best }
         @JavascriptInterface fun musicEnd() { music.stop(2600) }
+        /** the knockout wins the match: the bigger celebration */
+        @JavascriptInterface fun nBig(big: Boolean) { ringGl?.bigWin = big }
         @JavascriptInterface fun arAuto(on: Boolean) { autoRing = on; ringGl?.autoSet = on }
         @JavascriptInterface fun duelOpen(kind: String, model: Int, paint: Int, country: String, name: String, ringCm: Int) { runOnUiThread {
             duel?.stop()
