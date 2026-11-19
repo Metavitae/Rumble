@@ -37,6 +37,7 @@ import com.metavitae.rumble.engine.Fight
 class GameActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var sounds: Sounds
+    private lateinit var music: Music
     @Volatile private var runner: FightRunner? = null
     private var pageReady = false
     private lateinit var root: FrameLayout
@@ -49,6 +50,7 @@ class GameActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         sounds = Sounds(this)
+        music = Music(this) { sounds.muted() }
         Diary.write(this, "APP open, version ${packageManager.getPackageInfo(packageName, 0).versionName}, ${android.os.Build.MODEL}")
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         web = WebView(this)
@@ -96,6 +98,7 @@ class GameActivity : ComponentActivity() {
         Diary.write(this, "FIGHT end: winner ${if (r.winner == 0) "player" else "computer"} at ${"%.1f".format(r.tick / 60.0)} s${if (r.byOverheat) " (overheat)" else ""}, " +
             "health ${a.health / 10}/${c.health / 10}, hits ${a.hitsLanded}/${c.hitsLanded}, damage dealt ${a.damageDealt / 10}/${c.damageDealt / 10}, last hit $lh")
         ringGl?.ko = intArrayOf(r.winner, 1 - r.winner)
+        music.stop(2600)
         js("R.ko({w:${r.winner},t:${r.tick},ov:${r.byOverheat},lh:$last,hits:[${a.hitsLanded},${c.hitsLanded}],dmg:[${a.damageDealt},${c.damageDealt}]})")
     }
 
@@ -145,6 +148,7 @@ class GameActivity : ComponentActivity() {
             runner = FightRunner(seed.toLong(), level, demo, { p -> js("R.s($p)") }, { f -> ko(f) })
             ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null; g.firstPerson = false }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
+            if (!demo) { music.start(); music.nowPlaying?.let { Diary.write(this@GameActivity, "MUSIC $it") } }
         }
         /** The training ring: the same fight, a sparring robot that waits for the lessons, nobody can be knocked out. */
         @JavascriptInterface fun startTraining(seed: Double) {
@@ -156,8 +160,8 @@ class GameActivity : ComponentActivity() {
         @JavascriptInterface fun spar(move: String) { runner?.sparring?.ask = move }
         @JavascriptInterface fun speed(x: Double) { runner?.speed = x }
         @JavascriptInterface fun go() { ringGl?.entrance = false; runner?.start() }
-        @JavascriptInterface fun stop() { runner?.stop(); runner = null; ringGl?.firstPerson = false }
-        @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p }
+        @JavascriptInterface fun stop() { runner?.stop(); runner = null; ringGl?.firstPerson = false; music.stop(700) }
+        @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p; music.duck(p) }
         /** Thumbs: J/H = jab/haymaker with hand 0/1 and head 0/1, R = let go, G1/G0 = guard on/off, SL/SR = lean. */
         @JavascriptInterface fun cmd(code: String) {
             val r = runner ?: return
@@ -180,7 +184,7 @@ class GameActivity : ComponentActivity() {
             runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(ms.toLong(), VibrationEffect.DEFAULT_AMPLITUDE)) }
         }
         @JavascriptInterface fun sound(): Boolean = Prefs.sound(this@GameActivity)
-        @JavascriptInterface fun setSound(on: Boolean) = Prefs.setSound(this@GameActivity, on)
+        @JavascriptInterface fun setSound(on: Boolean) { Prefs.setSound(this@GameActivity, on); if (!on) music.stopNow() }
         @JavascriptInterface fun diary(line: String) = Diary.write(this@GameActivity, line)
         @JavascriptInterface fun model(): String = android.os.Build.MODEL
         @JavascriptInterface fun labFights(n: Int) {
@@ -193,7 +197,7 @@ class GameActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (pageReady) js("R.back()") else super.onBackPressed() }
-    override fun onPause() { super.onPause(); runner?.paused = true; js("window.R && R.paused()"); ringGl?.pause() }
+    override fun onPause() { super.onPause(); runner?.paused = true; music.duck(true); js("window.R && R.paused()"); ringGl?.pause() }
     override fun onResume() { super.onResume(); ringGl?.resume() }
-    override fun onDestroy() { runner?.stop(); stopAr(); web.destroy(); sounds.release(); super.onDestroy() }
+    override fun onDestroy() { runner?.stop(); stopAr(); web.destroy(); music.stopNow(); sounds.release(); super.onDestroy() }
 }

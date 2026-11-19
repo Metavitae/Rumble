@@ -153,6 +153,7 @@ body.film .hud,body.film .thumbs{opacity:0}
 #touchPad .read{font-family:var(--display);font-size:clamp(28px,10vh,64px);color:var(--gold);text-align:center;-webkit-text-stroke:1px var(--outline)}
 #touchPad .mid{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed var(--line)}
 #touchPad .counts{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom,0px));text-align:center;font-family:var(--cond);font-size:15px;color:var(--muted)}
+.credit{font-size:10px;opacity:.55;margin-top:6px;letter-spacing:.02em}
 #viewBtn{pointer-events:auto;margin:6px auto 0;display:block;font-size:12px;padding:3px 10px;min-height:26px}
 #hurt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,30,20,.65));transition:opacity .35s}
 #hurt.on{opacity:1;transition:none}
@@ -184,8 +185,9 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 
 <!-- Home -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.4</div>
-    <div class="foot"><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div></div>
+  <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.5</div>
+    <div class="foot"><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div>
+    <div class="credit">Fight music by Kevin MacLeod (incompetech.com), CC BY 4.0</div></div>
   <div class="panel">
     <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
     <div class="row"><span>Paint</span><div class="opts" id="optPaint"></div></div>

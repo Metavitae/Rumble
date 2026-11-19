@@ -10,8 +10,8 @@ android {
         applicationId = "com.metavitae.rumble"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.5.1"
     }
     // Test-only key (not a release key) kept in the repo so every CI build installs over the last one.
     signingConfigs {
@@ -26,7 +26,7 @@ android {
     // The fight rules are plain Java, shared with the computer checks and the in-app Lab.
     sourceSets["main"].java.srcDirs("src/main/java", "../engine/src/main/java")
     // the 3D page loads its own files; keep them uncompressed so they open fast
-    androidResources { noCompress += listOf("js", "woff2", "html") }
+    androidResources { noCompress += listOf("js", "woff2", "html", "ogg") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

@@ -11,6 +11,12 @@ All sounds are real recordings. CC0 1.0 (public domain dedication): no attributi
 
 Downloaded 2026-11-18, renamed only (not edited).
 
+## Fight music (assets/music)
+rock01 Ready Aim Fire, rock02 Summon the Rawk, rock03 Exhilarate, rock04 Metalmania, rock05 Hotrock, rock06 Eighties Action,
+rock07 Take the Lead, rock08 Breakdown, rock09 Cool Rock, rock10 Neolith: all by Kevin MacLeod (incompetech.com).
+Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/
+Downloaded 2026-11-19, converted to Ogg (not edited). Credited on the Home screen. Originals in Drive Rumble/Art/Source/Music/Fight Rock.
+
 ## Fonts (assets/web/fonts, assets/intro)
 - Bungee by David Jonathan Ross; Barlow and Barlow Condensed by Jeremy Tribby. SIL Open Font License 1.1 (from Google Fonts).
 

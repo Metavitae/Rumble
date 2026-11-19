@@ -1,0 +1,45 @@
+package com.metavitae.rumble
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+
+/**
+ * Fight music (founder, Nov 19: "Rock music for the fights... 10 different themes... let them play randomly one per
+ * match"). Ten rock tracks by Kevin MacLeod (incompetech.com, CC BY 4.0, see assets/LICENSES.md) in assets/music.
+ * One starts at random with each fight (never the same twice in a row), under the punches, and fades out at the end.
+ */
+class Music(private val c: Context, private val muted: () -> Boolean) {
+    private val tracks = (c.assets.list("music") ?: emptyArray()).filter { it.endsWith(".ogg") }.sorted()
+    private var mp: MediaPlayer? = null
+    private var last = -1
+    private val VOL = .42f
+    @Volatile private var fadeId = 0
+    var nowPlaying: String? = null; private set
+
+    fun start() {
+        stopNow()
+        if (muted() || tracks.isEmpty()) return
+        var i = (Math.random() * tracks.size).toInt().coerceIn(0, tracks.size - 1)
+        if (tracks.size > 1 && i == last) i = (i + 1 + (Math.random() * (tracks.size - 1)).toInt()) % tracks.size
+        last = i
+        runCatching {
+            val fd = c.assets.openFd("music/" + tracks[i])
+            mp = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close()
+                isLooping = true; setVolume(0f, 0f); prepare(); start()
+            }
+            nowPlaying = tracks[i]
+            fade(0f, VOL, 900)
+        }.onFailure { mp = null; nowPlaying = null }
+    }
+    /** quieter while paused or during the knockout film, back up after */
+    fun duck(on: Boolean) { val p = mp ?: return; runCatching { if (on) p.pause() else { p.start(); p.setVolume(VOL, VOL) } } }
+    fun stop(ms: Int = 1400) { val p = mp ?: return; val id = ++fadeId
+        Thread { val steps = 14; for (k in steps downTo 0) { if (fadeId != id) return@Thread; val v = VOL * k / steps; runCatching { p.setVolume(v, v) }; Thread.sleep((ms / steps).toLong()) }
+            if (fadeId == id) { runCatching { p.stop(); p.release() }; if (mp === p) { mp = null; nowPlaying = null } } }.start() }
+    fun stopNow() { fadeId++; mp?.let { runCatching { it.stop(); it.release() } }; mp = null; nowPlaying = null }
+    private fun fade(from: Float, to: Float, ms: Int) { val p = mp ?: return; val id = ++fadeId
+        Thread { val steps = 12; for (k in 0..steps) { if (fadeId != id) return@Thread; val v = from + (to - from) * k / steps; runCatching { p.setVolume(v, v) }; Thread.sleep((ms / steps).toLong()) } }.start() }
+}
