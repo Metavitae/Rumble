@@ -5,7 +5,31 @@ import com.metavitae.rumble.engine.ComputerFighter
 import com.metavitae.rumble.engine.Driver
 import com.metavitae.rumble.engine.Fight
 import com.metavitae.rumble.engine.Looks
+import com.metavitae.rumble.engine.Fighter
+import com.metavitae.rumble.engine.Rules
 import java.util.concurrent.ConcurrentLinkedQueue
+
+/**
+ * The training ring's sparring robot: it does nothing until a lesson asks for one move (a slow haymaker to the head,
+ * a guard, nothing). Founder, Nov 18: an interactive tutorial, SSGP guided-lap style ("training ring").
+ */
+class Sparring : Driver {
+    @Volatile var ask: String? = null
+    private var holdFor = 0
+    private var guardOn = false
+    override fun commands(fight: Fight, me: Int, out: MutableList<Command>) {
+        val self = fight.f[me]
+        val a = ask
+        if (a != null && self.free()) { ask = null
+            when (a) {
+                "hay" -> { out.add(Command.hay(1, true)); holdFor = 999 }            // winds up to the full 1 s, then swings (to the head)
+                "guard" -> { out.add(Command.guard(true)); guardOn = true }
+                "drop" -> { if (guardOn) out.add(Command.guard(false)); guardOn = false }
+            } }
+        if (self.state == Fighter.State.WINDUP && self.heavy && --holdFor <= 0) out.add(Command.release())
+        if (guardOn && self.state != Fighter.State.GUARD && self.free()) out.add(Command.guard(true))
+    }
+}
 
 /** The player's thumbs: touches arrive from the 3D page and wait here for the next tick. */
 class Thumbs : Driver {
@@ -23,10 +47,14 @@ class FightRunner(
     seed: Long, level: Int, demo: Boolean,
     private val send: (String) -> Unit,
     private val ended: (Fight) -> Unit,
+    val training: Boolean = false,
 ) {
     val thumbs = Thumbs()
     val fight: Fight
     @Volatile var paused = false
+    /** slow motion for the training ring (1 = real speed) */
+    @Volatile var speed = 1.0
+    val sparring = Sparring()
     /** the latest moment of the fight for the native picture: tick, phase, then 10 numbers a robot (same as the page's packet) */
     @Volatile var snap: IntArray? = null
     @Volatile var snapNs = 0L
@@ -37,7 +65,7 @@ class FightRunner(
     private val thread: Thread
 
     init {
-        val cpu = computer(seed + 101, level)
+        val cpu = if (training) sparring else computer(seed + 101, level)
         val me: Driver = if (demo) computer(seed + 7, 1) else thumbs
         fight = Fight(seed, Looks("You", 0, Looks.Country.MX), Looks("Computer", 0, Looks.Country.CA), me, cpu)
         thread = Thread({ loop() }, "rumble-fight")
@@ -55,7 +83,9 @@ class FightRunner(
             val now = System.nanoTime()
             if (now < next) { Thread.sleep(((next - now) / 1_000_000).coerceAtLeast(1)); continue }
             fight.step()
-            next += tickNs
+            // training: nobody can be knocked out, and the sparring robot never tires
+            if (training) { fight.f[0].health = Rules.HEALTH; fight.f[1].health = Rules.HEALTH; fight.f[1].energy = Rules.ENERGY }
+            next += (tickNs / speed.coerceIn(0.1, 1.0)).toLong()
             snap = IntArray(22).also { a -> a[0] = fight.tick; a[1] = fight.phase.ordinal
                 for (i in 0..1) { val x = fight.f[i]; val o = 2 + i * 10
                     a[o] = x.health; a[o + 1] = x.energy; a[o + 2] = x.state.ordinal; a[o + 3] = x.timer; a[o + 4] = x.hand; a[o + 5] = if (x.head) 1 else 0

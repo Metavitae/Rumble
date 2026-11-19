@@ -165,6 +165,15 @@ body.film .hud,body.film .thumbs{opacity:0}
   text-align:center;font-family:var(--cond);font-weight:700;font-size:17px;letter-spacing:.04em;background:rgba(8,10,22,.78);border-radius:8px;padding:8px 14px}
 #arSize{font-family:var(--display);font-size:16px;min-width:84px;text-align:center;font-variant-numeric:tabular-nums}
 #arLost{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:11;font-family:var(--cond);font-weight:700;font-size:18px;background:rgba(8,10,22,.8);border-radius:8px;padding:10px 16px;text-align:center;pointer-events:none}
+#lesson{position:fixed;left:0;right:0;top:max(70px,calc(env(safe-area-inset-top,0px) + 70px));z-index:7;display:flex;justify-content:center;pointer-events:none}
+.lbox{pointer-events:auto;background:rgba(12,15,31,.9);border:1px solid var(--line);border-radius:10px;padding:9px 14px;max-width:min(620px,100%);display:grid;gap:6px}
+.lhead{display:flex;gap:10px;align-items:baseline}
+.lhead span{font-family:var(--cond);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.lhead b{font-family:var(--display);font-weight:400;font-size:17px;color:var(--gold)}
+.lbox p{margin:0;font-size:15px;line-height:1.4}
+.lacts{display:flex;gap:8px;align-items:center}
+.lacts .btn{font-size:12px;padding:4px 10px;min-height:28px}
+body.training .clock,body.training #viewBtn{visibility:hidden}
 #touchPad .done{position:absolute;top:max(10px,env(safe-area-inset-top,0px));right:max(18px,env(safe-area-inset-right,0px))}
 .btn:focus-visible,.chip:focus-visible,.sw:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.slam.show,#flash.go,.ring.tap{animation:none}}
@@ -176,7 +185,7 @@ body.film .hud,body.film .thumbs{opacity:0}
 <!-- Home -->
 <div id="home" class="pad" hidden>
   <div class="brand"><div class="logo">RUMBLE</div><div class="by">A Kithe game · v0.4</div>
-    <div class="foot"><button class="btn ghost" id="howBtn">How to play</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div></div>
+    <div class="foot"><button class="btn ghost" id="howBtn">Training ring</button><button class="btn ghost" id="cardsBtn">Cards</button><button class="btn ghost" id="labBtn">Test lab</button><button class="btn ghost" id="sndBtn">Sound on</button><button class="btn ghost" id="openBtn">Opening</button></div></div>
   <div class="panel">
     <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
     <div class="row"><span>Paint</span><div class="opts" id="optPaint"></div></div>
@@ -200,6 +209,11 @@ body.film .hud,body.film .thumbs{opacity:0}
 <div class="slam" id="titlecard" hidden><div class="band"><div class="big" id="tcName">YOU</div><div class="sub"><img id="tcFlag" alt=""><span id="tcMeta">Mexico</span></div></div></div>
 <div class="slam" id="fightCall" hidden><div class="band" style="--team:#9b1b20"><div class="big">FIGHT!</div></div></div>
 <div class="slam" id="hotCall" hidden><div class="band" style="--team:#b3261e"><div class="big">OVERHEAT!</div><div class="sub">Both robots lose health now</div></div></div>
+<div class="slam" id="nice" hidden><div class="band" style="--team:#1f8f4e"><div class="big" id="niceWord">NICE!</div></div></div>
+<div id="lesson" class="pad" hidden>
+  <div class="lbox"><div class="lhead"><span id="lStep">Lesson 1 of 9</span><b id="lTitle">Left jab</b></div><p id="lText"></p>
+    <div class="lacts"><div class="dots" id="lDots"></div><button class="btn ghost" id="lSkip">Skip</button><button class="btn ghost" id="lLeave">Leave training</button></div></div>
+</div>
 <div class="slam ko" id="ko" hidden><div class="big">K.O.</div></div>
 <div class="slam winner" id="winner" hidden><div class="band"><div class="sub" style="letter-spacing:.3em" id="wTop">Winner</div><div class="big" id="wName">YOU WIN!</div><div class="sub"><img id="wFlag" alt=""><span id="wMeta">Mexico</span></div></div></div>
 <div class="result" id="result" hidden>
@@ -256,7 +270,7 @@ const CALM = Q.get('calm') === '1' || matchMedia('(prefers-reduced-motion: reduc
 /* test door for the laptop only (?mock=1): a tiny stand-in for the Java fight so the page can be checked without a phone */
 if (!window.Rumble && Q.get('mock') === '1') window.Rumble = (() => { let t = 0, iv = null, f = null, evs = [], hp = [1000,1000], timer = [0,0], st = [0,0];
   const pkt = () => ({ t, ph: t >= 5400 ? 1 : 0, f:[0,1].map(i => [hp[i], 800, st[i], timer[i], i ? 1 : 0, 1, t % 240 < 120 ? 1 : 0, 0, 0, -1000]), e: evs.splice(0) });
-  return { arStart(){ setTimeout(() => window.R.arState('none', 'laptop test'), 200); }, arStop(){}, arTap(){}, arClear(){}, sound:() => true, setSound(){}, sfx(){}, note(){}, buzz(){}, diary:l => console.log('DIARY', l), ready(){}, exit(){}, opening(){}, pause(){}, cmd:c => console.log('CMD', c),
+  return { startTraining(){ t = 0; hp = [1000,1000]; clearInterval(iv); }, spar(){}, speed(){}, arStart(){ setTimeout(() => window.R.arState('none', 'laptop test'), 200); }, arStop(){}, arTap(){}, arClear(){}, sound:() => true, setSound(){}, sfx(){}, note(){}, buzz(){}, diary:l => console.log('DIARY', l), ready(){}, exit(){}, opening(){}, pause(){}, cmd:c => console.log('CMD', c),
     start(){ t = 0; hp = [1000,1000]; st = [0,0]; timer = [0,0]; clearInterval(iv); }, stop(){ clearInterval(iv); },
     go(){ clearInterval(iv); iv = setInterval(() => { for (let k = 0; k < 2; k++){ t++; const a = Math.floor(t/40) % 2, ph = t % 40;
         for (let i = 0; i < 2; i++){ if (i === a && ph < 30){ st[i] = ph < 24 ? 1 : 2; timer[i] = ph < 24 ? ph : ph - 24; } else { st[i] = 0; timer[i] = 0; } }
@@ -827,6 +841,7 @@ function feed(p, live){
     prevState[i] = f;
   }
   for (const e of p.e){
+    if (live && training) trainEvent(e);
     const [tick, type, by, to, hand, head, heavy, dmg] = e;
     const tgt = ROBOTS[to], att = ROBOTS[by];
     if (type === EV.HIT || type === EV.BIG || type === EV.COUNTER){
@@ -878,7 +893,7 @@ window.R = {
     if (mode !== 'fight' && mode !== 'demo') return;
     buf.push(p); if (buf.length > 300) buf.shift();
     lastPkt = p; lastWall = performance.now();
-    feed(p, true); hudBars(p.f); hudClock(p.t, p.ph);
+    feed(p, true); hudBars(p.f); hudClock(p.t, p.ph); if (training) trainPacket(p);
   },
   ko(r){ startFilm(r); },
   labFights(res){ labDone('fights', res); },
@@ -906,6 +921,7 @@ function buildHome(){
   $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
 }
 function goHome(){
+  if (training) stopTraining();
   if (AND) try { AND.stop(); } catch(e){}
   closeAr(); A.j.head.visible = true; camera.fov = 36; camera.updateProjectionMatrix();
   mode = 'home'; timeScale = 1; resetFightView();
@@ -913,7 +929,7 @@ function goHome(){
   A.setModel(choice.model); A.setPaint(choice.paint); A.setCountry(choice.country);
   Bot.setModel(1 - choice.model); hudLooks();
   orbit = true; camAnim = null;
-  if (!store.get('tutorialSeen', false)) setTimeout(() => openTutorial(), 600);
+
 }
 
 /* ---------- the entrance (short; a tap skips to the bell) ---------- */
@@ -1189,9 +1205,12 @@ function runSound(){
 }
 
 /* ---------- buttons ---------- */
-$('#fightBtn').onclick = () => { if (AND) { S('r_click', .4); openArPlacement(); } else startFight(); };
+let afterPlace = 'fight';
+const wantTraining = () => !store.get('trainingDone', false);
+$('#fightBtn').onclick = () => { afterPlace = wantTraining() ? 'train' : 'fight'; if (AND) { S('r_click', .4); openArPlacement(); } else (afterPlace === 'train' ? startTraining() : startFight()); };
 $('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'free' : 'eyes'); };
-$('#howBtn').onclick = () => { S('r_click', .3); openTutorial(); };
+$('#howBtn').onclick = () => { afterPlace = 'train'; if (AND) { S('r_click', .4); openArPlacement(); } else startTraining(); };
+$('#cardsBtn').onclick = () => { S('r_click', .3); openTutorial(); };
 $('#labBtn').onclick = () => { S('r_click', .3); openLab(); };
 $('#labClose').onclick = () => { S('r_click', .3); closeLab(); };
 $('#sndBtn').onclick = () => { soundOn = !soundOn; if (AND) AND.setSound(soundOn); $('#sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off'; S('r_click', .3); };
@@ -1200,7 +1219,7 @@ $('#pauseBtn').onclick = () => { S('r_click', .3); pauseFight(); };
 $('#goOnBtn').onclick = () => { S('r_click', .3); resumeFight(); };
 $('#quitBtn').onclick = () => { S('r_click', .3); diary('FIGHT quit from pause'); goHome(); };
 $('#homeBtn').onclick = () => { S('r_click', .3); goHome(); };
-$('#againBtn').onclick = () => startFight();
+$('#againBtn').onclick = () => { $('#againBtn').textContent = 'Rematch'; afterPlace = 'fight'; startFight(); };
 
 /* ---------- the two fight views ---------- */
 /* views (founder, Nov 18): FREE = you move around the ring set on a surface (the phone is the camera); FIRST PERSON = your robot's eyes.
@@ -1262,8 +1281,8 @@ function openArPlacement(){
 function closeAr(){ nativeOn = false; $('#stage').style.visibility = ''; if (AND && ar.on) AND.arStop(); ar.on = false; ar.placed = false; ar.view = null; arLook(false); $('#arHint').hidden = $('#arBar').hidden = $('#arLost').hidden = true; }
 Object.assign(window.R, {
   arState(kind, note){ ar.kind = kind;
-    if (NATIVE && kind === 'space'){ diary('NATIVE space view (no Google AR): turn the phone to look around the ring'); $('#arHint').hidden = true; $('#arBar').hidden = true; ar.placed = true; startFight(); return; }
-    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); startFight(); }, 1800); return; }
+    if (NATIVE && kind === 'space'){ diary('NATIVE space view (no Google AR): turn the phone to look around the ring'); $('#arHint').hidden = true; $('#arBar').hidden = true; ar.placed = true; afterPlace === 'train' ? startTraining() : startFight(); return; }
+    if (kind === 'none'){ $('#arHint').textContent = `No camera (${note}). This fight is on the screen.`; setTimeout(() => { closeAr(); afterPlace === 'train' ? startTraining() : startFight(); }, 1800); return; }
     $('#arHint').textContent = kind === 'arcore' ? 'Point the phone at a table or the floor, move it a little, then tap where the ring goes'
       : 'Aim at the table top in front of you: the ring follows, then tap (this phone keeps the ring in place as it turns, not as it moves)';
     diary(`AR mode ${kind}${note ? ' ('+note+')' : ''}, ring ${fmtSize(ar.ringW)}`); },
@@ -1289,7 +1308,7 @@ $('#arSmaller').onclick = () => { S('r_click', .3); ar.ringW = Math.max(.25, +(a
 $('#arBigger').onclick = () => { S('r_click', .3); ar.ringW = Math.min(60, +(ar.ringW*1.25).toFixed(3)); store.set('ringW', ar.ringW); $('#arSize').textContent = fmtSize(ar.ringW); if (AND && AND.arSize) AND.arSize(ar.ringW); };
 $('#arMove').onclick = () => { S('r_click', .3); if (AND) AND.arClear(); };
 $('#arBack').onclick = () => { S('r_click', .3); closeAr(); goHome(); };
-$('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; startFight(); };
+$('#arFight').onclick = () => { if (!ar.placed) return; $('#arHint').hidden = true; $('#arBar').hidden = true; afterPlace === 'train' ? startTraining() : startFight(); };
 
 /* ---------- native mode (phones): placement the SSGP way, then the fight drawn natively ---------- */
 let nativeOn = false, nPhase = 'SEARCHING', nWinner = 0;
@@ -1298,7 +1317,7 @@ function openNative(){
   $('#home').hidden = true; mode = 'arplace'; orbit = false; nativeOn = true; ar.on = true; ar.placed = false;
   $('#stage').style.visibility = 'hidden'; document.documentElement.classList.add('ar');
   $('#arHint').hidden = false; $('#arHint').textContent = 'Starting the camera…'; $('#arBar').hidden = false;
-  $('#arFight').disabled = true; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
+  $('#arFight').disabled = true; $('#arFight').textContent = afterPlace === 'train' ? 'Train!' : 'Fight!'; $('#arSet').disabled = true; $('#arSet').hidden = false; $('#arMove').hidden = true; $('#arSize').textContent = fmtSize(ar.ringW);
   AND.arStart(); AND.arSize(ar.ringW);
 }
 function sendLooks(){ if (!NATIVE) return; [A, Bot].forEach((r, i) => AND.looks(i, r.model, hex(PAINTS[r.paint][1]), r.country)); }
@@ -1346,6 +1365,83 @@ addEventListener('pointermove', e => { if (mode !== 'arplace' || !pinch.has(e.po
 const pinchEnd = e => { if (pinch.delete(e.pointerId) && pinch.size < 2){ pinchD = 0; store.set('ringW', ar.ringW); } };
 addEventListener('pointerup', pinchEnd, true); addEventListener('pointercancel', pinchEnd, true);
 
+/* ---------- the training ring (founder, Nov 18: an interactive tutorial, SSGP guided-lap style) ----------
+   A sparring robot that waits for you; one move per lesson; each goes on only when you have done it; the key
+   moments are in slow motion. Opens before the first fight; "Training ring" on Home opens it again. Nobody is knocked out. */
+let training = false, lessonI = 0, lessonT = 0, lessonTries = 0, lessonDone = false, lessonPhase = 0, sparTimer = null, freeSpar = null;
+const EVT = { HIT:0, BLOCKED:1, MISSED:2, BIG:3, COUNTER:4 };
+const LESSONS = [
+  { t:'Left jab', x:'Tap the LEFT half of the screen: a quick jab with your left fist.', ok:e => e[2] === 0 && e[4] === 0 && !e[6] && e[1] !== EVT.MISSED },
+  { t:'Right jab', x:'Now tap the RIGHT half: your right fist.', ok:e => e[2] === 0 && e[4] === 1 && !e[6] && e[1] !== EVT.MISSED },
+  { t:'To the head', x:'Flick your thumb UP as you tap: the punch goes to the head. Head punches hurt more.', ok:e => e[2] === 0 && e[5] === 1 && e[1] !== EVT.MISSED && e[1] !== EVT.BLOCKED },
+  { t:'Haymaker', x:'Press and HOLD, then let go: a haymaker. Slow, but it hits hard.', ok:e => e[2] === 0 && (e[1] === EVT.BIG || e[1] === EVT.COUNTER) },
+  { t:'Guard', x:'It is winding up a haymaker! Put BOTH thumbs down and keep them there.', spar:true, speed:.5, ok:e => e[1] === EVT.BLOCKED && e[2] === 1, miss:e => e[2] === 1 && (e[1] === EVT.BIG || e[1] === EVT.HIT) },
+  { t:'Lean', x:'Another haymaker to the head: SWIPE left or right to lean out of the way.', spar:true, speed:.5, ok:e => e[1] === EVT.MISSED && e[2] === 1, miss:e => e[2] === 1 && (e[1] === EVT.BIG || e[1] === EVT.HIT || e[1] === EVT.BLOCKED) },
+  { t:'Counter', x:'Hit it WHILE it winds up: a counter does extra damage and stops its punch.', spar:true, speed:.6, ok:e => e[1] === EVT.COUNTER && e[2] === 0, miss:e => e[2] === 1 && (e[1] === EVT.BIG || e[1] === EVT.HIT || e[1] === EVT.BLOCKED || e[1] === EVT.MISSED) },
+  { t:'Energy', x:'Tap as fast as you can and watch the thin blue bar under your health bar.', energy:true },
+  { t:'Free practice', x:'Put it all together for 20 seconds: it throws haymakers now and then. Guard, lean, counter, punch.', free:true },
+];
+function trainSpeed(x){ if (AND && AND.speed) AND.speed(x); }
+function sparSoon(ms){ clearTimeout(sparTimer); sparTimer = setTimeout(() => { if (training && AND && AND.spar) AND.spar('hay'); }, ms); }
+function showLesson(){
+  const L = LESSONS[lessonI]; lessonT = 0; lessonTries = 0; lessonDone = false; lessonPhase = 0;
+  $('#lStep').textContent = `Lesson ${lessonI+1} of ${LESSONS.length}`; $('#lTitle').textContent = L.t; $('#lText').textContent = L.x;
+  $('#lDots').innerHTML = LESSONS.map((_, i) => `<i class="${i <= lessonI ? 'on' : ''}"></i>`).join('');
+  trainSpeed(L.speed || 1);
+  if (L.spar) sparSoon(1400);
+  clearInterval(freeSpar); if (L.free) freeSpar = setInterval(() => { if (training && AND && AND.spar) AND.spar('hay'); }, 3200);
+  diary(`TRAINING lesson ${lessonI+1} ${L.t}`);
+}
+function lessonWin(){
+  if (lessonDone) return; lessonDone = true;
+  const L = LESSONS[lessonI];
+  diary(`TRAINING lesson ${lessonI+1} done in ${lessonT.toFixed(1)} s${lessonTries ? `, ${lessonTries} tries` : ''}`);
+  $('#niceWord').textContent = lessonI === LESSONS.length-1 ? 'READY TO FIGHT!' : pick(['NICE!','GREAT!','THAT\'S IT!']); slam($('#nice'), true); S('r_bell3', .6);
+  trainSpeed(.3); setTimeout(() => trainSpeed(L.speed || 1), 900);           // the moment in slow motion
+  setTimeout(() => { $('#nice').hidden = true; nextLesson(); }, 1700);
+}
+function nextLesson(){ if (!training) return; if (lessonI < LESSONS.length-1){ lessonI++; showLesson(); } else finishTraining(); }
+function trainEvent(e){
+  const L = LESSONS[lessonI]; if (!L || lessonDone) return;
+  if (L.ok && L.ok(e)) return lessonWin();
+  if (L.miss && L.miss(e)){ lessonTries++; $('#lText').textContent = (L.t === 'Guard' ? 'Too late. ' : L.t === 'Lean' ? 'It got you. ' : 'Missed it. ') + 'Again: ' + L.x; sparSoon(1500); }
+  else if (L.spar && e[2] === 1) sparSoon(1500);
+}
+function trainPacket(p){
+  const L = LESSONS[lessonI]; if (!L || lessonDone) return;
+  if (L.energy){ const en = p.f[0][1];
+    if (lessonPhase === 0 && en < 200){ lessonPhase = 1; $('#lText').textContent = 'Out of energy: now punches do not come out (you see NO ENERGY). Stand still or keep your guard up, and watch it come back.'; }
+    else if (lessonPhase === 1 && en > 850) lessonWin(); }
+}
+function trainTick(dt){
+  if (!training) return; lessonT += dt; const L = LESSONS[lessonI];
+  if (L && L.free && !lessonDone && lessonT >= 20){ clearInterval(freeSpar); lessonWin(); }
+}
+function startTraining(){
+  S('r_click', .4); computerLooks(); hudLooks(); resetFightView();
+  $('#home').hidden = true; $('#hud').hidden = false; $('#thumbs').hidden = false; $('#hint').style.opacity = 0; $('#viewBtn').hidden = true;
+  $('#nameB').textContent = 'Sparring'; $('#metaB').textContent = 'Training ring';
+  document.body.classList.add('training'); training = true; lessonI = 0;
+  mode = 'fight'; orbit = false;
+  if (!nativeOn) cut(fightPos(), new THREE.Vector3(.05,1.2,0));
+  if (AND && AND.startTraining){ AND.startTraining(Math.floor(Math.random()*2147483647)); if (nativeOn) sendLooks(); AND.go(); }
+  $('#lesson').hidden = false; showLesson(); hudBars([[1000,1000],[1000,1000]]);
+  diary('TRAINING opened');
+}
+function stopTraining(){
+  training = false; clearTimeout(sparTimer); clearInterval(freeSpar); trainSpeed(1);
+  document.body.classList.remove('training'); $('#lesson').hidden = true; $('#nameB').textContent = 'Computer';
+}
+function finishTraining(){
+  store.set('trainingDone', true); diary('TRAINING finished');
+  stopTraining(); if (AND) try { AND.stop(); } catch(e){}
+  mode = 'result'; $('#hud').hidden = true; $('#thumbs').hidden = true;
+  $('#result').hidden = false; $('#stTime').textContent = '9 of 9'; $('#stHits').textContent = 'Training'; $('#stDmg').textContent = 'done';
+  $('#againBtn').textContent = 'Fight now';
+}
+$('#lSkip').onclick = () => { S('r_click', .3); diary(`TRAINING lesson ${lessonI+1} skipped`); clearTimeout(sparTimer); nextLesson(); };
+$('#lLeave').onclick = () => { S('r_click', .3); diary(`TRAINING left at lesson ${lessonI+1}`); if (lessonI >= 3) store.set('trainingDone', true); goHome(); };
+
 /* ---------- loop ---------- */
 const orbitCenter = new THREE.Vector3(0,1.1,0);
 const clock = new THREE.Clock(); let wall = 0, fpsT = 0, fpsN = 0, slowRuns = 0;
@@ -1354,6 +1450,7 @@ function frame(){
   if (mode === 'film' && film.phase === 'freeze'){ film.freeze -= dt; if (film.freeze <= 0){ timeScale = 1; film.r.lh ? startReplay(1) : startFall(); } }
   const sdt = dt*timeScale;
   if (ent && mode === 'entrance'){ ent.tau += dt; while (ent && ent.i < ent.cues.length && ent.tau >= ent.cues[ent.i][0]) ent.cues[ent.i++][1](); }
+  trainTick(dt);
   if (nativeOn){ updatePops(dt); speedTick(dt); requestAnimationFrame(frame); return; }
   let fwT = wall;
   if ((mode === 'fight' || mode === 'demo') && lastPkt && $('#pause').hidden){

@@ -146,6 +146,15 @@ class GameActivity : ComponentActivity() {
             ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null }
             Diary.write(this@GameActivity, "FIGHT start: level ${listOf("easy", "normal", "hard").getOrElse(level) { "?" }}${if (demo) " (demo)" else ""}, seed ${seed.toLong()}")
         }
+        /** The training ring: the same fight, a sparring robot that waits for the lessons, nobody can be knocked out. */
+        @JavascriptInterface fun startTraining(seed: Double) {
+            runner?.stop()
+            runner = FightRunner(seed.toLong(), 1, false, { p -> js("R.s($p)") }, { f -> ko(f) }, training = true)
+            ringGl?.let { g -> runner?.nativeEvents = g.events; g.runner = runner; g.ko = null }
+            Diary.write(this@GameActivity, "TRAINING start")
+        }
+        @JavascriptInterface fun spar(move: String) { runner?.sparring?.ask = move }
+        @JavascriptInterface fun speed(x: Double) { runner?.speed = x }
         @JavascriptInterface fun go() { ringGl?.entrance = false; runner?.start() }
         @JavascriptInterface fun stop() { runner?.stop(); runner = null }
         @JavascriptInterface fun pause(p: Boolean) { runner?.paused = p }
