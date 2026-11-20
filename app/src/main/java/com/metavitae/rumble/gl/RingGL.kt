@@ -149,7 +149,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     fun startEntrance() = view.queueEvent { for (b in bots) { b.reset(); b.base = "crouch"; b.cur = Poses.all.getValue("crouch").copy(); b.k = 5f; b.bobAmp = .25f; b.eye = 0f; b.eyeTarget = 0f }
         Thread { Thread.sleep(300); view.queueEvent { bots[0].base = "hero"; bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = "hero"; bots[1].eyeTarget = 1f }
             Thread.sleep(1300); view.queueEvent { for (b in bots) { b.base = "guard"; b.k = 12f; b.bobAmp = 1f } } }.start() }
-    fun winPose(winner: Int) = view.queueEvent { val b = bots[winner]; b.base = "victory"; b.drive = null; b.k = 8f; b.bobAmp = 2.2f }
+    fun winPose(winner: Int) = view.queueEvent { val b = bots[winner]; b.base = b.victoryPose(); b.drive = null; b.k = 8f; b.bobAmp = 2.2f }
 
     fun resume(): Boolean {
         if (ar) {
@@ -398,13 +398,13 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                     film = Film.SLOWFALL; filmT = 0f }
             }
             Film.SLOWFALL -> if (filmT > 3.4f) { film = Film.CELEBRATE; filmT = 0f; confT = if (bigWin) 4.5f else 1.4f; fireT = if (bigWin) 3.6f else 0f
-                val w = bots[k[0]]; w.unrag(); w.base = "victory"; w.k = 8f; w.bobAmp = 2.4f; filmFresh = true; filmSay("celebrate") }
+                val w = bots[k[0]]; w.unrag(); w.base = w.victoryPose(); w.k = 8f; w.bobAmp = if (w.model == 1) 3.2f else 2.4f; filmFresh = true; filmSay("celebrate") }
             Film.CELEBRATE -> {
                 val w = bots[k[0]]
                 if (confT > 0f) { confT -= dt; repeat(if (bigWin) 6 else 3) { spawnConfetti(k[0]) } }
                 if (fireT > 0f) { fireT -= dt; if ((fireT * 3f).toInt() != ((fireT + dt) * 3f).toInt()) {
                     val p = floatArrayOf((rnd() - .5f) * 3f, 2.6f + rnd() * .8f, (rnd() - .5f) * 2f); burst(p, 70, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.2f, 1f)) } }
-                w.bobAmp = if (bigWin) 2.4f + sin(t * 7f) else 2.2f
+                w.bobAmp = (if (w.model == 1) 3.0f else 2.2f) + (if (bigWin) sin(t * 7f) else 0f)
                 if (filmT > (if (bigWin) 5.0f else 2.4f)) filmSay("done")
             }
             else -> {}

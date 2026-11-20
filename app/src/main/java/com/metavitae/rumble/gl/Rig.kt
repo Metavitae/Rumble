@@ -90,6 +90,9 @@ object Poses {
         all["stun"] = g("torsoX" to -.2f, "headX" to -.35f, "shLx" to -.45f, "shLz" to .3f, "elLx" to -.9f, "shRx" to -.5f, "shRz" to -.3f, "elRx" to -1.0f, "knLx" to .6f, "knRx" to .5f)
         all["crouch"] = Pose.of("torsoX" to .55f, "headX" to .5f, "shLx" to -.5f, "shLz" to -.55f, "elLx" to -1.75f, "shRx" to -.5f, "shRz" to .55f, "elRx" to -1.75f, "thLx" to -1.05f, "knLx" to 1.7f, "thRx" to -.8f, "knRx" to 1.55f, "thLz" to .1f, "thRz" to -.1f)
         all["hero"] = Pose.of("torsoX" to -.08f, "headX" to -.2f, "shRx" to -2.75f, "shRz" to .12f, "elRx" to -.25f, "shLx" to -1.25f, "shLz" to -.25f, "elLx" to -1.7f, "thLx" to -.38f, "knLx" to .34f, "thRx" to .24f, "knRx" to .18f, "thLz" to .2f, "thRz" to -.2f)
+        // each robot its own victory (founder, Nov 19): Square throws both arms up in a V, head back
+        all["victorySq"] = Pose.of("torsoX" to -.2f, "headX" to -.42f, "shLx" to -2.7f, "shLz" to .5f, "elLx" to -.25f, "shRx" to -2.7f, "shRz" to -.5f, "elRx" to -.25f,
+            "thLx" to -.3f, "knLx" to .3f, "thRx" to .2f, "knRx" to .2f, "thLz" to .22f, "thRz" to -.22f)
         all["victory"] = Pose.of("torsoX" to -.14f, "headX" to -.32f, "shRx" to -2.95f, "shRz" to -.05f, "elRx" to -.15f, "shLx" to -.35f, "shLz" to .8f, "elLx" to -.7f, "thLx" to -.22f, "knLx" to .22f, "thRx" to .16f, "knRx" to .16f, "thLz" to .15f, "thRz" to -.15f)
         for (k in listOf("jabH", "jabB", "cock", "hayH", "hayB")) all[k + "M"] = mirror(all.getValue(k))
     }
@@ -317,6 +320,8 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         return lo }
 
     /** back on its feet for the knockout replay (keeps the pieces it has lost) */
+    /** this robot's own victory pose: Round raises one fist, Square both arms in a V */
+    fun victoryPose() = if (model == 1) "victorySq" else "victory"
     fun unrag() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun startRag(omega: Float, onLand: () -> Unit) {
