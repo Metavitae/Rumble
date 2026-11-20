@@ -50,7 +50,8 @@ class IntroActivity : Activity() {
         }, "Kithe")
         web = w
         setContentView(w)
-        if (android.os.Build.VERSION.SDK_INT >= 30) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        // the POCO showed a black strip on the camera-hole side in the opening: draw behind the cutout and the system bars
+        if (android.os.Build.VERSION.SDK_INT >= 30) { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }; window.setDecorFitsSystemWindows(false) }
         if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.post { window.insetsController?.hide(WindowInsets.Type.systemBars()) }
         // sounds load in the background; give them a moment before the first note
         w.postDelayed({ w.loadUrl("file:///android_asset/intro/intro.html?mute=${if (mute) 1 else 0}&calm=${if (calm) 1 else 0}") }, 350)
