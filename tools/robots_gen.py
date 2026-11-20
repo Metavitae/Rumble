@@ -48,11 +48,11 @@ def tank(g):
     for y in (.05, .12):
         if R: g.cyl('torso', .19, .19, .06, 24, 'gun', 0, y, 0)
         else: g.box('torso', .36, .06, .28, 'gun', 0, y, 0)
-    g.box('chest', .84, .46, .44, 'enamel', 0, .22, 0); g.box('chest', .88, .08, .46, 'chrome', 0, .43, 0)
-    for i in range(4): g.box('chest', .36, .03, .02, 'gun', 0, .1 + i * .045, .225, stage=3)
+    g.box('chest', .76, .46, .44, 'enamel', 0, .22, 0); g.box('chest', .8, .08, .46, 'chrome', 0, .43, 0)
+    for i in range(4): g.box('chest', .32, .03, .02, 'gun', 0, .1 + i * .045, .225, stage=3)
     if R: g.cyl('chest', .08, .08, .05, 28, 'lamp', 0, .32, .222, P, stage=3)
     else: g.box('chest', .18, .07, .05, 'lamp', 0, .32, .222, stage=3)
-    for x in (.37, -.37):
+    for x in (.33, -.33):
         for y in (.05, .37): g.sph('chest', .02, 'chrome', x, y, .225)
     g.box('chest', .5, .32, .14, 'gun', 0, .24, -.28)
     for x in (.16, -.16): g.cyl('chest', .035, .035, .2, 12, 'chrome', x, .47, -.28)
@@ -64,14 +64,14 @@ def tank(g):
     for s in (1, -1):
         sh, el, fi = 'sh' + str(s), 'el' + str(s), 'fi' + str(s)
         st = 2 if s > 0 else 0
-        if R: g.sph(sh, .21, 'enamel', s * .04, .06, 0, 1.1, .85, 1.0, stage=st); g.tor(sh, .19, .022, 'chrome', s * .04, .06, 0, 0, P, 0, stage=st); g.flag(sh, s * .27, .05, 0, s, st)
-        else: g.box(sh, .32, .22, .34, 'enamel', s * .05, .06, 0, stage=st); g.box(sh, .33, .035, .35, 'chrome', s * .05, .15, 0, stage=st); g.flag(sh, s * .214, .05, 0, s, st)
+        if R: g.sph(sh, .17, 'enamel', s * .05, .06, 0, 1.1, .85, 1.0, stage=st); g.tor(sh, .155, .02, 'chrome', s * .05, .06, 0, 0, P, 0, stage=st); g.flag(sh, s * .245, .05, 0, s, st)
+        else: g.box(sh, .3, .22, .32, 'enamel', s * .06, .06, 0, stage=st); g.box(sh, .31, .035, .33, 'chrome', s * .06, .15, 0, stage=st); g.flag(sh, s * .214, .05, 0, s, st)
         g.cyl(sh, .075, .075, .3, 16, 'gun', 0, -.17, 0)
         g.sph(el, .085, 'chrome')
-        if R: g.cyl(el, .12, .15, .32, 24, 'enamel', 0, -.2, 0); g.tor(el, .148, .02, 'chrome', 0, -.33, 0, P)
+        if R: g.cyl(el, .1, .14, .32, 24, 'enamel', 0, -.21, 0); g.tor(el, .138, .02, 'chrome', 0, -.34, 0, P)
         else:
-            g.box(el, .26, .32, .26, 'enamel', 0, -.2, 0)
-            for y in (-.08, -.3): g.box(el, .27, .03, .27, 'chrome', 0, y, 0)
+            g.box(el, .23, .3, .23, 'enamel', 0, -.21, 0)
+            for y in (-.09, -.31): g.box(el, .24, .03, .24, 'chrome', 0, y, 0)
         g.box(fi, .22, .19, .22, 'gun'); g.box(fi, .23, .05, .12, 'chrome', 0, -.07, .06)
 
 
@@ -110,7 +110,7 @@ def rocket(g):
     for s in (1, -1):
         sh, el, fi = 'sh' + str(s), 'el' + str(s), 'fi' + str(s)
         st = 2 if s > 0 else 0
-        if R: g.sph(sh, .15, 'enamel', s * .03, .04, 0, stage=st); g.flag(sh, s * .185, .03, 0, s, st)
+        if R: g.sph(sh, .13, 'enamel', s * .04, .04, 0, stage=st); g.flag(sh, s * .175, .03, 0, s, st)
         else: g.box(sh, .24, .18, .26, 'enamel', s * .04, .04, 0, stage=st); g.flag(sh, s * .162, .03, 0, s, st)
         g.box(sh, .03, .2, .16, 'chrome', s * .15, .17, -.02, 0, 0, -s * .35, r=.008, stage=st)
         g.cyl(sh, .06, .06, .3, 14, 'gun', 0, -.17, 0)
@@ -138,9 +138,12 @@ JN = {'hips': 'j.hips', 'torso': 'j.torso', 'chest': 'chest', 'head': 'j.head', 
       'sh1': 'j.shL', 'sh-1': 'j.shR', 'el1': 'j.elL', 'el-1': 'j.elR', 'fi1': 'j.fiL', 'fi-1': 'j.fiR'}
 
 
+SHX = {'buildTankRound': .57, 'buildTankSquare': .53, 'buildRocketRound': .5, 'buildRocketSquare': .46}
+
+
 def kotlin(name, fn, rnd):
     g = Gen(rnd); fn(g)
-    out = [f"    private fun {name}(body: Node) {{", "        val m = looks", "        " + NODES.replace("\n", "\n        ")]
+    out = [f"    private fun {name}(body: Node) {{", "        val m = looks", "        " + NODES.replace("s * .44f", f"s * {f(SHX[name])}f").replace("\n", "\n        ")]
     for node, kind, a, mat, pos, rot, sc, st, fl in g.parts:
         mesh = {'rb': lambda: f"M.rb({f(a[0])}f, {f(a[1])}f, {f(a[2])}f, {f(a[3])}f)", 'cyl': lambda: f"M.cyl({f(a[0])}f, {f(a[1])}f, {f(a[2])}f, {a[3]})",
                 'sph': lambda: f"M.sph({f(a[0])}f, {a[1]}, {a[2]})", 'tor': lambda: f"M.tor({f(a[0])}f, {f(a[1])}f, {a[2]}, {a[3]})", 'pl': lambda: f"M.pl({f(a[0])}f, {f(a[1])}f)"}[kind]()
@@ -158,7 +161,7 @@ def kotlin(name, fn, rnd):
 
 def js(name, fn, rnd):
     g = Gen(rnd); fn(g)
-    out = [f"  {name}(body){{", "    const m = this.m, j = this.j;", "    " + JNODES]
+    out = [f"  {name}(body){{", "    const m = this.m, j = this.j;", "    " + JNODES.replace("s*.44", f"s*{f(SHX[name])}")]
     for node, kind, a, mat, pos, rot, sc, st, fl in g.parts:
         geo = {'rb': lambda: f"RB({f(a[0])},{f(a[1])},{f(a[2])},{f(a[3])})", 'cyl': lambda: f"new THREE.CylinderGeometry({f(a[0])},{f(a[1])},{f(a[2])},{a[3]})",
                'sph': lambda: f"new THREE.SphereGeometry({f(a[0])},{a[1]},{a[2]})", 'tor': lambda: f"new THREE.TorusGeometry({f(a[0])},{f(a[1])},{a[2]},{a[3]})",

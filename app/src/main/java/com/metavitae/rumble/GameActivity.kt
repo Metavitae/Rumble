@@ -80,7 +80,9 @@ class GameActivity : ComponentActivity() {
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // draw into the camera-hole side too (the 8T showed a black strip there)
-        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        // queued fix (Nov 18): a grey strip stayed on the camera-hole side in landscape: ALWAYS draws into the cutout on every edge
+        // (SHORT_EDGES only covered the short ones); the page keeps its buttons clear of it with the safe-area padding
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         immersive()
         val calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
