@@ -115,6 +115,12 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private var t = 0f
     private var lastDt = 1 / 30f
     private var fwT = 0f
+    // founder, Nov 19: "not the hits on the actions" (a straight arm stopped ~20 cm short) and "the geometry of the robots
+    // sometimes blends into each other": they rest a little further apart and the puncher steps in on every punch
+    private val lunge = FloatArray(2); private val lungeT = FloatArray(2)
+    private fun setLunge(i: Int, st: Int, el: Float, heavy: Boolean) {
+        lungeT[i] = when (st) { 1 -> if (heavy) -.04f else .27f; 2 -> if (el < .14f) (if (heavy) .34f else .27f) else 0f; else -> 0f } }
+    private fun restGap(i: Int) = .68f + (if (bots[i].model / 2 == 1) .05f else 0f)
     private val prevSt = arrayOf(IntArray(10) { -1 }, IntArray(10) { -1 }); private val startTick = IntArray(2)
     private var fallStarted = false
     var onLanded: (() -> Unit)? = null
@@ -359,6 +365,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 // the computer's TELL (robot 1): it pulls the fist back before every punch, and that fist glows
                 val tl = if (i == 1 && snap.size >= 25 && snap[23] > 0 && snap[22] > 0) 1f - snap[22] / snap[23].toFloat() else 0f
                 bots[i].driveFrom(st, max(0f, (tick - startTick[i]) / 60f), snap[o + 4], snap[o + 5] == 1, snap[o + 6] == 1, snap[o + 7], snap[o + 8], tl, if (i == 1 && snap.size >= 25) snap[24] else 0)
+                setLunge(i, st, max(0f, (tick - startTick[i]) / 60f), snap[o + 6] == 1)
                 if (tl > 0f) tellGlow(bots[i], snap[24], tl)
                 // pieces come off at 75%, 50% and 25% health (looks only)
                 val hp = snap[o]; val want = when { hp <= 250 -> 3; hp <= 500 -> 2; hp <= 750 -> 1; else -> 0 }
@@ -396,15 +403,17 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 film = Film.REPLAY; filmT = 0f; filmFresh = true; filmSay("replay") }
             Film.REPLAY -> {
                 replayTick += dt * 60f * .42f
-                val h = hist.lastOrNull { it.tick <= replayTick } ?: hist.first()
+                val h = hist.lastOrNull { it.tick <= min(replayTick, koTick.toFloat()) } ?: hist.first()
                 val s = h.snap
                 for (i in 0..1) { val o = 2 + i * 10; val st = s[o + 2]
                     if (prevSt[i][2] != st || (st == 1 && prevSt[i][6] != s[o + 6])) startTick[i] = s[0] - s[o + 3]
                     for (q in 0 until 10) prevSt[i][q] = s[o + q]
-                    bots[i].driveFrom(st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 4], s[o + 5] == 1, s[o + 6] == 1, s[o + 7], s[o + 8]) }
-                while (replayEv < histEv.size && histEv[replayEv][0] <= replayTick) { onEvent(histEv[replayEv]); replayEv++ }
+                    bots[i].driveFrom(st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 4], s[o + 5] == 1, s[o + 6] == 1, s[o + 7], s[o + 8])
+                    setLunge(i, st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 6] == 1) }
+                while (replayEv < histEv.size && histEv[replayEv][0] <= replayTick) { val e = histEv[replayEv]; onEvent(e); replayEv++
+                    if (e[0] >= koTick - 1 && (e[1] == 0 || e[1] == 3 || e[1] == 4)) { val p = FloatArray(3); bots[k[1]].headFront(p); burst(p, 90, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.3f, 1f)); ring.kick(.02f) } }
                 footwork(replayTick / 60f, frozen = false)
-                if (replayTick >= koTick) { bots[k[0]].drive = null
+                if (replayTick >= koTick + 14) { bots[k[0]].drive = null
                     bots[k[1]].startRag(1.6f) { val p = FloatArray(3); bots[k[1]].hips.pos(p); burst(p, 30, false); ring.kick(.03f) }
                     film = Film.SLOWFALL; filmT = 0f }
             }
@@ -450,7 +459,8 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         else { l.head.pos(tgt); w.head.pos(o)
             val p = if (film == Film.REPLAY) ((replayTick - replayFrom) / (koTick - replayFrom).toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f) else 1f
             // three zoom-ins on the way to the knockout blow (cuts, like a TV replay), wider again for the slow fall
-            dist = if (film == Film.SLOWFALL) 2.8f else when { p < .5f -> 3.3f; p < .72f -> 2.3f; p < .88f -> 1.6f; else -> 1.05f }
+            dist = if (film == Film.SLOWFALL) 2.8f else when { p < .5f -> 3.4f; p < .72f -> 2.6f; p < .88f -> 2.0f; else -> 1.6f }
+            if (film == Film.REPLAY) { tgt[0] = tgt[0] * .6f + o[0] * .4f; tgt[2] = tgt[2] * .6f + o[2] * .4f }   // the blow: between the two heads
             val ax = o[0] - tgt[0]; val az = o[2] - tgt[2]; ang = atan2(ax, az) + 1.35f + (if (film == Film.SLOWFALL) filmT * .18f else 0f); up = .3f
             if (film == Film.SLOWFALL) { l.hips.pos(tgt) } }
         val ex = tgt[0] + sin(ang) * dist; val ey = tgt[1] + .3f + up * dist + .15f; val ez = tgt[2] + cos(ang) * dist
@@ -481,7 +491,8 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private fun footwork(t: Float, frozen: Boolean) {
         if (frozen) return
         val th = .32f * sin(t * .21f) + .12f * sin(t * .53f + 1); val ux = cos(th); val uz = -sin(th)
-        for (i in 0..1) { val r = bots[i]; if (r.rag != null) continue; val s = if (i == 1) 1 else -1; val d = .62f + .05f * sin(t * .9f + i * 2.1f) + .03f * sin(t * 2.3f + i) + recoil[i]
+        for (i in 0..1) { lunge[i] += (lungeT[i] - lunge[i]) * (1 - exp(-lastDt * (if (lungeT[i] > lunge[i]) 26f else 10f))) }
+        for (i in 0..1) { val r = bots[i]; if (r.rag != null) continue; val s = if (i == 1) 1 else -1; val d = restGap(i) + .04f * sin(t * .9f + i * 2.1f) + .02f * sin(t * 2.3f + i) + recoil[i] - lunge[i]
             r.posX = ux * d * s; r.posZ = uz * d * s; r.yaw = atan2(-s * ux, -s * uz) }
     }
 

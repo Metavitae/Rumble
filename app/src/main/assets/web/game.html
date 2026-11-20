@@ -191,6 +191,8 @@ body.film .hud,body.film .thumbs{opacity:0}
 #replayTag i{width:12px;height:12px;border-radius:50%;background:#e0303a;animation:rec 1s steps(2,end) infinite}
 @keyframes rec{50%{opacity:.2}}
 #replayTag[hidden]{display:none}
+.sheet.side{background:linear-gradient(90deg,rgba(6,8,18,0) 0%,rgba(6,8,18,0) 38%,rgba(6,8,18,.82) 52%);place-items:center end;padding-inline-end:max(16px,env(safe-area-inset-right,0px))}
+.sheet.side .box{width:min(440px,58vw)}
 .dlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .dlist li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(168,173,200,.28);border-radius:4px;font-family:var(--cond);font-weight:700;letter-spacing:.05em}
 .dlist li img{width:22px;height:15px;object-fit:cover;border-radius:2px}
@@ -250,7 +252,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 </div>
 
 <!-- Fight settings: carry on for every fight -->
-<div class="sheet" id="lookSheet" hidden><div class="box"><h2>Fight settings</h2>
+<div class="sheet side" id="lookSheet" hidden><div class="box"><h2>Fight settings</h2>
   <p class="hintTxt">Your robot for every fight: alone, with a friend, or training.</p>
   <div class="row"><span>Robot</span><div class="opts" id="optRobot"></div></div>
   <div class="row"><span>Shape</span><div class="opts" id="optShape"></div></div>
@@ -1256,7 +1258,7 @@ window.R = {
     if (!$('#touchPad').hidden) return closePad();
     if (!$('#tutorial').hidden) return closeTutorial();
     if (!$('#labSheet').hidden) return closeLab();
-    if (!$('#lookSheet').hidden) { $('#lookSheet').hidden = true; lookSummary(); return; }
+    if (!$('#lookSheet').hidden) { closeLook(); return; }
     if (!$('#setSheet').hidden) { $('#setSheet').hidden = true; return; }
     if (!$('#duelSheet').hidden && !duelRole) { $('#duelSheet').hidden = true; return; }
     if (!$('#fightMenu').hidden) { closeFightMenu(); $('#home').hidden = false; return; }
@@ -1271,13 +1273,14 @@ window.R = {
 function buildHome(){
   const mk = (host, items, isOn, onPick, render) => { host.innerHTML = ''; items.forEach((it, i) => { const b = document.createElement('button');
     b.className = 'chip'; render(b, it, i); b.setAttribute('aria-pressed', isOn(it, i)); b.onclick = () => { S('r_click', .3); onPick(it, i); host.querySelectorAll('button').forEach((x, xi) => x.setAttribute('aria-pressed', isOn(items[xi], xi))); }; host.appendChild(b); }); };
-  const setM = m => { choice.model = m; store.set('model', m); A.setModel(m); Bot.setModel(otherModel(m)); A.setPaint(choice.paint); Bot.setPaint(Bot.paint); lookSummary(); };
+  const setM = m => { choice.model = m; store.set('model', m); A.setModel(m); Bot.setModel(otherModel(m)); A.setPaint(choice.paint); Bot.setPaint(Bot.paint);
+    if (mode === 'look'){ A.pos.set(0,0,0); Bot.j.root.visible = false; } lookSummary(); lookPose(); };
   mk($('#optRobot'), ROBOT_NAMES, (n,i) => (choice.model >> 1) === i, (n,i) => setM(i * 2 + (choice.model & 1)), (b,n) => b.textContent = n);
   mk($('#optShape'), SHAPES, (n,i) => (choice.model & 1) === i, (n,i) => setM((choice.model & ~1) | i), (b,n) => b.textContent = n);
   const pp = $('#optPaint'); pp.innerHTML = '';
   PAINTS.forEach(([n,c], i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', n + ' paint'); b.setAttribute('aria-pressed', i === choice.paint);
-    b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
-  mk($('#optCountry'), CODES, c => c === choice.country, c => { choice.country = c; store.set('country', c); A.setCountry(c); }, (b,c) => b.innerHTML = `<img alt="" src="${flagURL[c]}">${c}`);
+    b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); lookPose(); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
+  mk($('#optCountry'), CODES, c => c === choice.country, c => { choice.country = c; store.set('country', c); A.setCountry(c); lookPose(); }, (b,c) => b.innerHTML = `<img alt="" src="${flagURL[c]}">${c}`);
   mk($('#optRounds'), [1, 3, 5], n => n === choice.rounds, n => { choice.rounds = n; store.set('rounds', n); }, (b, n) => { b.textContent = n === 1 ? '1' : `Best of ${n}`; });
   mk($('#optLevel'), LEVELS, (l,i) => i === choice.level, (l,i) => { choice.level = i; store.set('level', i); }, (b,l) => b.textContent = l);
   lookSummary();
@@ -1654,8 +1657,8 @@ $('#mComputer').onclick = () => { S('r_click', .3); fightMode = 'computer'; stor
 $('#mTraining').onclick = () => { S('r_click', .3); fightMode = 'training'; store.set('fmode', 'training'); showModes(); };
 $('#goBtn').onclick = () => { if (fightMode === 'friend') return; afterPlace = fightMode === 'training' ? 'train' : 'fight'; closeFightMenu();
   if (AND) { S('r_click', .4); openArPlacement(); } else afterPlaced(); };
-$('#lookBtn').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = false; };
-$('#lookDone').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = true; lookSummary(); };
+$('#lookBtn').onclick = () => { S('r_click', .3); openLook(); };
+$('#lookDone').onclick = () => { S('r_click', .3); closeLook(); };
 $('#setBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = false; };
 $('#setDone').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; };
 if (!AND || Q.get('mock') === '1') { if (Q.get('shot') === 'face') setTimeout(() => { const n = +Q.get('m');
@@ -1718,6 +1721,16 @@ function eyesCam(){
   Bot.j.head.getWorldPosition(look); look.y += .02;
 }
 /* laptop-only portraits of each robot's face (for the logo): arms down, the camera straight in front of the head */
+/* Fight settings preview (founder, Nov 19: "once we click on a choice we should be able to see it"): your robot alone,
+   turning slowly; every change shows at once, with its own entrance pose */
+let lookPrev = null;
+function lookAim(dt){ A.yaw += dt * .55; A.pos.set(0, 0, 0); camera.position.set(0, 1.2, 4.7 * fitK()); look.set(0, .86, 0); }
+function openLook(){ lookPrev = mode; mode = 'look'; orbit = false; camAnim = null; Bot.j.root.visible = false; A.reset(); A.pos.set(0,0,0); A.yaw = 0;
+  camera.fov = 36; camera.updateProjectionMatrix(); $('#fightMenu').hidden = true; $('#lookSheet').hidden = false; lookPose(); }
+function closeLook(){ $('#lookSheet').hidden = true; Bot.j.root.visible = true; A.reset(); mode = lookPrev || 'home'; orbit = true; lookSummary();
+  if (!$('#fightMenu').hidden || lookPrev === 'home') $('#fightMenu').hidden = false; }
+let lookPoseT = null;
+function lookPose(){ if (mode !== 'look') return; A.base = A.heroPose(); A.k = 9; clearTimeout(lookPoseT); lookPoseT = setTimeout(() => { if (mode === 'look') { A.base = 'guard'; A.k = 12; } }, 1400); }
 function faceAim(){ A.j.head.getWorldPosition(v3); const f = A.fwd(_hf); if (Q.get('pose')) { v3.y -= .45; camera.position.copy(v3).addScaledVector(f, 3.6).add(_hf.set(1.2,0,0)); } else { v3.y += .14; camera.position.copy(v3).addScaledVector(f, 1.5); } look.copy(v3); }
 function hurtFlash(){ if (CALM) return; const h = $('#hurt'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on'))); }
 
@@ -1973,12 +1986,14 @@ function frame(){
   if (useAr){ applyArCamera(); camAnim = null; }
   else {
     plainCamera();
-    if (mode === 'home'){ camera.setViewOffset(innerWidth, innerHeight, -innerWidth*.16, 0, innerWidth, innerHeight); } else camera.clearViewOffset();
+    if (mode === 'home'){ camera.setViewOffset(innerWidth, innerHeight, -innerWidth*.16, 0, innerWidth, innerHeight); }
+    else if (mode === 'look'){ camera.setViewOffset(innerWidth, innerHeight, innerWidth*.2, 0, innerWidth, innerHeight); } else camera.clearViewOffset();
     if (camAnim){ camAnim.t += dt/camAnim.dur; const e = ease(camAnim.t); camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); look.lerpVectors(camAnim.l0, camAnim.l1, e); if (camAnim.t >= 1) camAnim = null; }
     else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.0 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(0, 1.05, 0) : orbitCenter;
       camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.5 : 1.6, c.z + Math.cos(a)*R0); look.copy(c); }
     else if (mode === 'fight' || mode === 'demo'){ if (view === 'eyes' && mode === 'fight') eyesCam(); else castCam(dt); }
     else if (mode === 'face') faceAim();
+    else if (mode === 'look') lookAim(dt);
     camera.lookAt(look);
   }
   shakeAmp *= Math.exp(-dt*7);
