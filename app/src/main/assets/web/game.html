@@ -229,7 +229,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 <!-- Home -->
 <!-- Home (founder, Nov 19: "At Home we only see the name of the game, Settings and the Fight button") -->
 <div id="home" class="pad" hidden>
-  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.8</div>
+  <div class="brand"><div class="logo">RIVETS<br><span class="amp">&amp;</span> ROPES</div><div class="by">A Kithe game · v0.9</div>
     <div class="homeActs"><button class="btn gold big" id="fightBtn">Fight!</button><button class="btn" id="setBtn">Settings</button></div></div>
 </div>
 
@@ -252,7 +252,8 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
 <!-- Fight settings: carry on for every fight -->
 <div class="sheet" id="lookSheet" hidden><div class="box"><h2>Fight settings</h2>
   <p class="hintTxt">Your robot for every fight: alone, with a friend, or training.</p>
-  <div class="row"><span>Robot</span><div class="opts" id="optModel"></div></div>
+  <div class="row"><span>Robot</span><div class="opts" id="optRobot"></div></div>
+  <div class="row"><span>Shape</span><div class="opts" id="optShape"></div></div>
   <div class="row"><span>Colour</span><div class="opts" id="optPaint"></div></div>
   <div class="row"><span>Country</span><div class="opts" id="optCountry"></div></div>
   <div class="acts"><button class="btn gold" id="lookDone">Done</button></div></div></div>
@@ -393,7 +394,11 @@ const COUNTRIES = {
 };
 const CODES = Object.keys(COUNTRIES);
 const PAINTS = [['Red','#d7262e'],['Blue','#2456c8'],['Yellow','#f0b81e'],['Green','#1f8f4e'],['White','#e6e3da'],['Black','#26282f']];
-const MODELS = ['Round','Square'];
+/* three robots, each Round or Square (founder, Nov 19): model = robot * 2 + shape (0 Robot 1 Round ... 5 Rocket Square) */
+const ROBOT_NAMES = ['Robot 1', 'Tank', 'Rocket'], SHAPES = ['Round', 'Square'];
+const MODELS = [0,1,2,3,4,5].map(m => ROBOT_NAMES[m >> 1] + ' ' + SHAPES[m & 1]);
+/* the opponent: another robot than yours, any shape */
+const otherModel = m => { const r = ((m >> 1) + 1 + Math.floor(Math.random() * 2)) % 3; return r * 2 + Math.floor(Math.random() * 2); };
 const LEVELS = ['Easy','Normal','Hard'];
 function flagCanvas(code){ const c=document.createElement('canvas'); c.width=200; c.height=120; COUNTRIES[code].draw(c.getContext('2d'),200,120); return c; }
 const flagURL = {}; for (const k of CODES) flagURL[k] = flagCanvas(k).toDataURL();
@@ -523,6 +528,14 @@ const RAW = {
   victory:{ torsoX:-.14, headX:-.32, shRx:-2.95, shRz:-.05, elRx:-.15, shLx:-.35, shLz:.8, elLx:-.7, thLx:-.22, knLx:.22, thRx:.16, knRx:.16, thLz:.15, thRz:-.15 },
 };
 const POSES = {}; for (const k in RAW) POSES[k] = Object.assign({}, DEFAULT, RAW[k]);
+/* each robot its own entrance and victory (founder, Nov 19), the same numbers as the native picture */
+Object.assign(POSES, {
+  heroTank: Object.assign({}, DEFAULT, { torsoX:.12, headX:.05, shLx:-1.35, shLz:-.32, elLx:-1.5, shRx:-1.35, shRz:.32, elRx:-1.5, thLx:-.35, knLx:.5, thRx:.15, knRx:.45, thLz:.24, thRz:-.24 }),
+  victoryTank: Object.assign({}, DEFAULT, { torsoX:-.05, headX:-.2, shLx:-1.55, shLz:.75, elLx:-1.85, shRx:-1.55, shRz:-.75, elRx:-1.85, thLx:-.3, knLx:.45, thRx:.2, knRx:.4, thLz:.28, thRz:-.28 }),
+  heroRocket: Object.assign({}, DEFAULT, { torsoX:-.12, headX:-.35, shRx:-2.5, shRz:-.15, elRx:-.1, shLx:-.2, shLz:.45, elLx:-1.2, thLx:-.2, knLx:.2, thRx:.1, knRx:.1 }),
+  victorySq: Object.assign({}, DEFAULT, { torsoX:-.2, headX:-.42, shLx:-2.7, shLz:.5, elLx:-.25, shRx:-2.7, shRz:-.5, elRx:-.25, thLx:-.3, knLx:.3, thRx:.2, knRx:.2, thLz:.22, thRz:-.22 }),
+});
+POSES.portrait = Object.assign({}, DEFAULT, { shLx:.05, shLz:.16, elLx:-.25, shRx:.05, shRz:-.16, elRx:-.25 });
 /* the other hand: the same move with the arms swapped and the twist turned the other way (legs keep their stance) */
 function mirror(p){ const o = { ...p };
   o.shLx = p.shRx; o.shRx = p.shLx; o.shLz = -p.shRz; o.shRz = -p.shLz; o.elLx = p.elRx; o.elRx = p.elLx;
@@ -581,9 +594,11 @@ class Robot {
     const root = new THREE.Group(); root.rotation.y = this.facing > 0 ? Math.PI/2 : -Math.PI/2; scene.add(root); j.root = root;
     const pivot = G(root,0,0,-.17); j.pivot = pivot;
     const body = G(pivot,0,0,.17);
-    (this.model === 1 ? this.buildSquare : this.buildRound).call(this, body);
+    [this.buildRound, this.buildSquare, this.buildTankRound, this.buildTankSquare, this.buildRocketRound, this.buildRocketSquare][this.model].call(this, body);
     if (quality !== 'high') root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   }
+  heroPose(){ return ['hero', 'heroTank', 'heroRocket'][this.model >> 1]; }
+  victoryPose(){ return ['victory', 'victoryTank', 'victorySq'][this.model >> 1]; }
   setModel(i){ if (i === this.model) return; scene.remove(this.j.root); this.j = {}; this.model = i; this.build(); this.reset(); }
   buildSquare(body){
     const m = this.m, j = this.j;
@@ -705,6 +720,266 @@ class Robot {
       if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; }
     }
   }
+  /* robots 2 and 3, Tank and Rocket, each Round and Square (founder, Nov 19); written by tools/robots_gen.py, the same as the native picture */
+  buildTankRound(body){
+    const m = this.m, j = this.j;
+    const hips = G(body); j.hips = hips;
+    for (const s of [1,-1]){ const th = G(hips, s*.14,-.04,0), kn = G(th,0,-.42,0), an = G(kn,0,-.40,0); if (s>0){ j.thL=th; j.knL=kn; j.anL=an; } else { j.thR=th; j.knR=kn; j.anR=an; } }
+    const torso = G(hips,0,.07,0); j.torso = torso; const chest = G(torso,0,.2,0); const head = G(chest,0,.49,0); j.head = head;
+    for (const s of [1,-1]){ const sh = G(chest, s*.44,.3,0), el = G(sh,0,-.34,0), fi = G(el,0,-.41,0); if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; } }
+    part(RB(0.56,0.2,0.34,0.056), m.gun, j.hips, 0,-0.02,0,0,0,0);
+    part(RB(0.6,0.06,0.36,0.0168), m.chrome, j.hips, 0,0.08,0,0,0,0);
+    part(RB(0.2,0.16,0.05,0.014), m.enamel, j.hips, 0,-0.02,0.18,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.08,0.2,16), m.gun, j.thL, 0,-0.1,0,0,0,0);
+    part(RB(0.24,0.28,0.26,0.0672), m.enamel, j.thL, 0,-0.27,0.005,0,0,0);
+    part(new THREE.SphereGeometry(0.08,20,14), m.gun, j.knL, 0,0,0,0,0,0);
+    part(RB(0.18,0.12,0.08,0.0224), m.chrome, j.knL, 0,0,0.13,0,0,0);
+    part(RB(0.26,0.36,0.28,0.0728), m.enamel, j.knL, 0,-0.21,0,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knL, 0.07,-0.12,0.145,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knL, -0.07,-0.12,0.145,0,0,0);
+    part(RB(0.32,0.14,0.44,0.0392), m.enamel, j.anL, 0,-0.04,0.06,0,0,0);
+    part(RB(0.3,0.06,0.12,0.0168), m.chrome, j.anL, 0,-0.06,0.25,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.08,0.2,16), m.gun, j.thR, 0,-0.1,0,0,0,0);
+    part(RB(0.24,0.28,0.26,0.0672), m.enamel, j.thR, 0,-0.27,0.005,0,0,0);
+    part(new THREE.SphereGeometry(0.08,20,14), m.gun, j.knR, 0,0,0,0,0,0);
+    part(RB(0.18,0.12,0.08,0.0224), m.chrome, j.knR, 0,0,0.13,0,0,0);
+    part(RB(0.26,0.36,0.28,0.0728), m.enamel, j.knR, 0,-0.21,0,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knR, 0.07,-0.12,0.145,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knR, -0.07,-0.12,0.145,0,0,0);
+    part(RB(0.32,0.14,0.44,0.0392), m.enamel, j.anR, 0,-0.04,0.06,0,0,0);
+    part(RB(0.3,0.06,0.12,0.0168), m.chrome, j.anR, 0,-0.06,0.25,0,0,0);
+    part(new THREE.CylinderGeometry(0.19,0.19,0.06,24), m.gun, j.torso, 0,0.05,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.19,0.19,0.06,24), m.gun, j.torso, 0,0.12,0,0,0,0);
+    part(RB(0.84,0.46,0.44,0.1232), m.enamel, chest, 0,0.22,0,0,0,0);
+    part(RB(0.88,0.08,0.46,0.0224), m.chrome, chest, 0,0.43,0,0,0,0);
+    part(RB(0.36,0.03,0.02,0.0056), m.gun, chest, 0,0.1,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.0056), m.gun, chest, 0,0.145,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.0056), m.gun, chest, 0,0.19,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.0056), m.gun, chest, 0,0.235,0.225,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.08,0.05,28), m.lamp, chest, 0,0.32,0.222,1.5708,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, 0.37,0.05,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, 0.37,0.37,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, -0.37,0.05,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, -0.37,0.37,0.225,0,0,0);
+    part(RB(0.5,0.32,0.14,0.0392), m.gun, chest, 0,0.24,-0.28,0,0,0);
+    part(new THREE.CylinderGeometry(0.035,0.035,0.2,12), m.chrome, chest, 0.16,0.47,-0.28,0,0,0);
+    part(new THREE.CylinderGeometry(0.035,0.035,0.2,12), m.chrome, chest, -0.16,0.47,-0.28,0,0,0);
+    part(RB(0.2,0.07,0.18,0.0196), m.gun, chest, 0,0.47,0,0,0,0);
+    part(RB(0.34,0.2,0.32,0.056), m.enamel, j.head, 0,0.1,0,0,0,0);
+    part(RB(0.32,0.08,0.03,0.01), m.gun, j.head, 0,0.12,0.158,0,0,0);
+    part(RB(0.28,0.035,0.02,0.008), m.eye, j.head, 0,0.12,0.172,0,0,0);
+    part(RB(0.24,0.06,0.04,0.0112), m.chrome, j.head, 0,0.03,0.16,0,0,0);
+    part(RB(0.08,0.05,0.26,0.014), m.chrome, j.head, 0,0.22,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,20), m.gold, j.head, 0.18,0.1,0,0,0,1.5708);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,20), m.gold, j.head, -0.18,0.1,0,0,0,1.5708);
+    { const q = part(new THREE.SphereGeometry(0.21,20,14), m.enamel, j.shL, 0.04,0.06,0,0,0,0); q.scale.set(1.1,0.85,1); };
+    part(new THREE.TorusGeometry(0.19,0.022,10,32), m.chrome, j.shL, 0.04,0.06,0,0,1.5708,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shL, 0.27,0.05,0,0,1.5708,0); q.castShadow = false; };
+    part(new THREE.CylinderGeometry(0.075,0.075,0.3,16), m.gun, j.shL, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.085,20,14), m.chrome, j.elL, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.12,0.15,0.32,24), m.enamel, j.elL, 0,-0.2,0,0,0,0);
+    part(new THREE.TorusGeometry(0.148,0.02,10,32), m.chrome, j.elL, 0,-0.33,0,1.5708,0,0);
+    part(RB(0.22,0.19,0.22,0.0532), m.gun, j.fiL, 0,0,0,0,0,0);
+    part(RB(0.23,0.05,0.12,0.014), m.chrome, j.fiL, 0,-0.07,0.06,0,0,0);
+    { const q = part(new THREE.SphereGeometry(0.21,20,14), m.enamel, j.shR, -0.04,0.06,0,0,0,0); q.scale.set(1.1,0.85,1); };
+    part(new THREE.TorusGeometry(0.19,0.022,10,32), m.chrome, j.shR, -0.04,0.06,0,0,1.5708,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shR, -0.27,0.05,0,0,-1.5708,0); q.castShadow = false; };
+    part(new THREE.CylinderGeometry(0.075,0.075,0.3,16), m.gun, j.shR, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.085,20,14), m.chrome, j.elR, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.12,0.15,0.32,24), m.enamel, j.elR, 0,-0.2,0,0,0,0);
+    part(new THREE.TorusGeometry(0.148,0.02,10,32), m.chrome, j.elR, 0,-0.33,0,1.5708,0,0);
+    part(RB(0.22,0.19,0.22,0.0532), m.gun, j.fiR, 0,0,0,0,0,0);
+    part(RB(0.23,0.05,0.12,0.014), m.chrome, j.fiR, 0,-0.07,0.06,0,0,0);
+  }
+  buildTankSquare(body){
+    const m = this.m, j = this.j;
+    const hips = G(body); j.hips = hips;
+    for (const s of [1,-1]){ const th = G(hips, s*.14,-.04,0), kn = G(th,0,-.42,0), an = G(kn,0,-.40,0); if (s>0){ j.thL=th; j.knL=kn; j.anL=an; } else { j.thR=th; j.knR=kn; j.anR=an; } }
+    const torso = G(hips,0,.07,0); j.torso = torso; const chest = G(torso,0,.2,0); const head = G(chest,0,.49,0); j.head = head;
+    for (const s of [1,-1]){ const sh = G(chest, s*.44,.3,0), el = G(sh,0,-.34,0), fi = G(el,0,-.41,0); if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; } }
+    part(RB(0.56,0.2,0.34,0.012), m.gun, j.hips, 0,-0.02,0,0,0,0);
+    part(RB(0.6,0.06,0.36,0.012), m.chrome, j.hips, 0,0.08,0,0,0,0);
+    part(RB(0.2,0.16,0.05,0.012), m.enamel, j.hips, 0,-0.02,0.18,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.08,0.2,16), m.gun, j.thL, 0,-0.1,0,0,0,0);
+    part(RB(0.24,0.28,0.26,0.012), m.enamel, j.thL, 0,-0.27,0.005,0,0,0);
+    part(new THREE.SphereGeometry(0.08,20,14), m.gun, j.knL, 0,0,0,0,0,0);
+    part(RB(0.18,0.12,0.08,0.012), m.chrome, j.knL, 0,0,0.13,0,0,0);
+    part(RB(0.26,0.36,0.28,0.012), m.enamel, j.knL, 0,-0.21,0,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knL, 0.07,-0.12,0.145,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knL, -0.07,-0.12,0.145,0,0,0);
+    part(RB(0.32,0.14,0.44,0.012), m.enamel, j.anL, 0,-0.04,0.06,0,0,0);
+    part(RB(0.3,0.06,0.12,0.012), m.chrome, j.anL, 0,-0.06,0.25,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.08,0.2,16), m.gun, j.thR, 0,-0.1,0,0,0,0);
+    part(RB(0.24,0.28,0.26,0.012), m.enamel, j.thR, 0,-0.27,0.005,0,0,0);
+    part(new THREE.SphereGeometry(0.08,20,14), m.gun, j.knR, 0,0,0,0,0,0);
+    part(RB(0.18,0.12,0.08,0.012), m.chrome, j.knR, 0,0,0.13,0,0,0);
+    part(RB(0.26,0.36,0.28,0.012), m.enamel, j.knR, 0,-0.21,0,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knR, 0.07,-0.12,0.145,0,0,0);
+    part(new THREE.SphereGeometry(0.017,20,14), m.chrome, j.knR, -0.07,-0.12,0.145,0,0,0);
+    part(RB(0.32,0.14,0.44,0.012), m.enamel, j.anR, 0,-0.04,0.06,0,0,0);
+    part(RB(0.3,0.06,0.12,0.012), m.chrome, j.anR, 0,-0.06,0.25,0,0,0);
+    part(RB(0.36,0.06,0.28,0.012), m.gun, j.torso, 0,0.05,0,0,0,0);
+    part(RB(0.36,0.06,0.28,0.012), m.gun, j.torso, 0,0.12,0,0,0,0);
+    part(RB(0.84,0.46,0.44,0.012), m.enamel, chest, 0,0.22,0,0,0,0);
+    part(RB(0.88,0.08,0.46,0.012), m.chrome, chest, 0,0.43,0,0,0,0);
+    part(RB(0.36,0.03,0.02,0.012), m.gun, chest, 0,0.1,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.012), m.gun, chest, 0,0.145,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.012), m.gun, chest, 0,0.19,0.225,0,0,0);
+    part(RB(0.36,0.03,0.02,0.012), m.gun, chest, 0,0.235,0.225,0,0,0);
+    part(RB(0.18,0.07,0.05,0.012), m.lamp, chest, 0,0.32,0.222,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, 0.37,0.05,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, 0.37,0.37,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, -0.37,0.05,0.225,0,0,0);
+    part(new THREE.SphereGeometry(0.02,20,14), m.chrome, chest, -0.37,0.37,0.225,0,0,0);
+    part(RB(0.5,0.32,0.14,0.012), m.gun, chest, 0,0.24,-0.28,0,0,0);
+    part(new THREE.CylinderGeometry(0.035,0.035,0.2,12), m.chrome, chest, 0.16,0.47,-0.28,0,0,0);
+    part(new THREE.CylinderGeometry(0.035,0.035,0.2,12), m.chrome, chest, -0.16,0.47,-0.28,0,0,0);
+    part(RB(0.2,0.07,0.18,0.012), m.gun, chest, 0,0.47,0,0,0,0);
+    part(RB(0.34,0.2,0.32,0.012), m.enamel, j.head, 0,0.1,0,0,0,0);
+    part(RB(0.32,0.08,0.03,0.01), m.gun, j.head, 0,0.12,0.158,0,0,0);
+    part(RB(0.28,0.035,0.02,0.008), m.eye, j.head, 0,0.12,0.172,0,0,0);
+    part(RB(0.24,0.06,0.04,0.012), m.chrome, j.head, 0,0.03,0.16,0,0,0);
+    part(RB(0.08,0.05,0.26,0.012), m.chrome, j.head, 0,0.22,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,20), m.gold, j.head, 0.18,0.1,0,0,0,1.5708);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,20), m.gold, j.head, -0.18,0.1,0,0,0,1.5708);
+    part(RB(0.32,0.22,0.34,0.012), m.enamel, j.shL, 0.05,0.06,0,0,0,0);
+    part(RB(0.33,0.035,0.35,0.012), m.chrome, j.shL, 0.05,0.15,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shL, 0.214,0.05,0,0,1.5708,0); q.castShadow = false; };
+    part(new THREE.CylinderGeometry(0.075,0.075,0.3,16), m.gun, j.shL, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.085,20,14), m.chrome, j.elL, 0,0,0,0,0,0);
+    part(RB(0.26,0.32,0.26,0.012), m.enamel, j.elL, 0,-0.2,0,0,0,0);
+    part(RB(0.27,0.03,0.27,0.012), m.chrome, j.elL, 0,-0.08,0,0,0,0);
+    part(RB(0.27,0.03,0.27,0.012), m.chrome, j.elL, 0,-0.3,0,0,0,0);
+    part(RB(0.22,0.19,0.22,0.012), m.gun, j.fiL, 0,0,0,0,0,0);
+    part(RB(0.23,0.05,0.12,0.012), m.chrome, j.fiL, 0,-0.07,0.06,0,0,0);
+    part(RB(0.32,0.22,0.34,0.012), m.enamel, j.shR, -0.05,0.06,0,0,0,0);
+    part(RB(0.33,0.035,0.35,0.012), m.chrome, j.shR, -0.05,0.15,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shR, -0.214,0.05,0,0,-1.5708,0); q.castShadow = false; };
+    part(new THREE.CylinderGeometry(0.075,0.075,0.3,16), m.gun, j.shR, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.085,20,14), m.chrome, j.elR, 0,0,0,0,0,0);
+    part(RB(0.26,0.32,0.26,0.012), m.enamel, j.elR, 0,-0.2,0,0,0,0);
+    part(RB(0.27,0.03,0.27,0.012), m.chrome, j.elR, 0,-0.08,0,0,0,0);
+    part(RB(0.27,0.03,0.27,0.012), m.chrome, j.elR, 0,-0.3,0,0,0,0);
+    part(RB(0.22,0.19,0.22,0.012), m.gun, j.fiR, 0,0,0,0,0,0);
+    part(RB(0.23,0.05,0.12,0.012), m.chrome, j.fiR, 0,-0.07,0.06,0,0,0);
+  }
+  buildRocketRound(body){
+    const m = this.m, j = this.j;
+    const hips = G(body); j.hips = hips;
+    for (const s of [1,-1]){ const th = G(hips, s*.14,-.04,0), kn = G(th,0,-.42,0), an = G(kn,0,-.40,0); if (s>0){ j.thL=th; j.knL=kn; j.anL=an; } else { j.thR=th; j.knR=kn; j.anR=an; } }
+    const torso = G(hips,0,.07,0); j.torso = torso; const chest = G(torso,0,.2,0); const head = G(chest,0,.49,0); j.head = head;
+    for (const s of [1,-1]){ const sh = G(chest, s*.44,.3,0), el = G(sh,0,-.34,0), fi = G(el,0,-.41,0); if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; } }
+    part(new THREE.CylinderGeometry(0.2,0.16,0.18,24), m.gun, j.hips, 0,-0.02,0,0,0,0);
+    part(new THREE.TorusGeometry(0.2,0.025,10,32), m.chrome, j.hips, 0,0.07,0,1.5708,0,0);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.18,14), m.gun, j.thL, 0,-0.06,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.09,0.075,0.3,20), m.enamel, j.thL, 0,-0.24,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.knL, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.11,0.32,20), m.enamel, j.knL, 0,-0.2,0,0,0,0);
+    part(RB(0.02,0.18,0.12,0.006), m.chrome, j.knL, 0,-0.2,-0.12,0,0,0);
+    part(new THREE.CylinderGeometry(0.1,0.15,0.14,24), m.gun, j.anL, 0,-0.05,0.02,0,0,0);
+    part(new THREE.TorusGeometry(0.14,0.02,10,32), m.chrome, j.anL, 0,-0.11,0.02,1.5708,0,0);
+    { const q = part(new THREE.SphereGeometry(0.085,20,14), m.enamel, j.anL, 0,-0.06,0.15,0,0,0); q.scale.set(1,0.7,1.2); };
+    part(new THREE.CylinderGeometry(0.06,0.06,0.18,14), m.gun, j.thR, 0,-0.06,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.09,0.075,0.3,20), m.enamel, j.thR, 0,-0.24,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.knR, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.08,0.11,0.32,20), m.enamel, j.knR, 0,-0.2,0,0,0,0);
+    part(RB(0.02,0.18,0.12,0.006), m.chrome, j.knR, 0,-0.2,-0.12,0,0,0);
+    part(new THREE.CylinderGeometry(0.1,0.15,0.14,24), m.gun, j.anR, 0,-0.05,0.02,0,0,0);
+    part(new THREE.TorusGeometry(0.14,0.02,10,32), m.chrome, j.anR, 0,-0.11,0.02,1.5708,0,0);
+    { const q = part(new THREE.SphereGeometry(0.085,20,14), m.enamel, j.anR, 0,-0.06,0.15,0,0,0); q.scale.set(1,0.7,1.2); };
+    part(new THREE.CylinderGeometry(0.12,0.12,0.18,20), m.gun, j.torso, 0,0.1,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.36,0.24,0.44,32), m.enamel, chest, 0,0.22,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.38,0.38,0.06,32), m.chrome, chest, 0,0.45,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.09,0.09,0.04,28), m.gold, chest, 0,0.27,0.3,1.5708,0,0);
+    part(new THREE.CylinderGeometry(0.055,0.055,0.05,28), m.lamp, chest, 0,0.27,0.31,1.5708,0,0);
+    part(RB(0.03,0.36,0.2,0.008), m.chrome, chest, 0.12,0.3,-0.3,0,0,0);
+    part(RB(0.03,0.36,0.2,0.008), m.chrome, chest, -0.12,0.3,-0.3,0,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.06,0.1,14), m.gun, chest, 0,0.48,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.13,0.15,0.22,24), m.chrome, j.head, 0,0.12,0,0,0,0);
+    part(new THREE.CylinderGeometry(0,0.13,0.16,24), m.chrome, j.head, 0,0.31,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.075,0.075,0.03,28), m.gold, j.head, 0,0.13,0.15,1.5708,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,28), m.eye, j.head, 0,0.13,0.16,1.5708,0,0);
+    part(new THREE.SphereGeometry(0.025,20,14), m.lamp, j.head, 0,0.41,0,0,0,0);
+    part(RB(0.02,0.1,0.1,0.006), m.enamel, j.head, 0.15,0.12,0,0,0,0);
+    part(RB(0.02,0.1,0.1,0.006), m.enamel, j.head, -0.15,0.12,0,0,0,0);
+    part(new THREE.SphereGeometry(0.15,20,14), m.enamel, j.shL, 0.03,0.04,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shL, 0.185,0.03,0,0,1.5708,0); q.castShadow = false; };
+    part(RB(0.03,0.2,0.16,0.008), m.chrome, j.shL, 0.15,0.17,-0.02,0,0,-0.35);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.3,14), m.gun, j.shL, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.elL, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.075,0.1,0.3,20), m.enamel, j.elL, 0,-0.18,0,0,0,0);
+    part(new THREE.TorusGeometry(0.1,0.02,10,32), m.chrome, j.elL, 0,-0.3,0,1.5708,0,0);
+    part(new THREE.SphereGeometry(0.095,20,14), m.gun, j.fiL, 0,0,0,0,0,0);
+    part(RB(0.16,0.04,0.1,0.0112), m.chrome, j.fiL, 0,-0.06,0.05,0,0,0);
+    part(new THREE.SphereGeometry(0.15,20,14), m.enamel, j.shR, -0.03,0.04,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shR, -0.185,0.03,0,0,-1.5708,0); q.castShadow = false; };
+    part(RB(0.03,0.2,0.16,0.008), m.chrome, j.shR, -0.15,0.17,-0.02,0,0,0.35);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.3,14), m.gun, j.shR, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.elR, 0,0,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.075,0.1,0.3,20), m.enamel, j.elR, 0,-0.18,0,0,0,0);
+    part(new THREE.TorusGeometry(0.1,0.02,10,32), m.chrome, j.elR, 0,-0.3,0,1.5708,0,0);
+    part(new THREE.SphereGeometry(0.095,20,14), m.gun, j.fiR, 0,0,0,0,0,0);
+    part(RB(0.16,0.04,0.1,0.0112), m.chrome, j.fiR, 0,-0.06,0.05,0,0,0);
+  }
+  buildRocketSquare(body){
+    const m = this.m, j = this.j;
+    const hips = G(body); j.hips = hips;
+    for (const s of [1,-1]){ const th = G(hips, s*.14,-.04,0), kn = G(th,0,-.42,0), an = G(kn,0,-.40,0); if (s>0){ j.thL=th; j.knL=kn; j.anL=an; } else { j.thR=th; j.knR=kn; j.anR=an; } }
+    const torso = G(hips,0,.07,0); j.torso = torso; const chest = G(torso,0,.2,0); const head = G(chest,0,.49,0); j.head = head;
+    for (const s of [1,-1]){ const sh = G(chest, s*.44,.3,0), el = G(sh,0,-.34,0), fi = G(el,0,-.41,0); if (s>0){ j.shL=sh; j.elL=el; j.fiL=fi; } else { j.shR=sh; j.elR=el; j.fiR=fi; } }
+    part(RB(0.42,0.18,0.26,0.012), m.gun, j.hips, 0,-0.02,0,0,0,0);
+    part(RB(0.46,0.04,0.3,0.012), m.chrome, j.hips, 0,0.07,0,0,0,0);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.18,14), m.gun, j.thL, 0,-0.06,0,0,0,0);
+    part(RB(0.17,0.3,0.18,0.012), m.enamel, j.thL, 0,-0.24,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.knL, 0,0,0,0,0,0);
+    part(RB(0.18,0.32,0.2,0.012), m.enamel, j.knL, 0,-0.2,0,0,0,0);
+    part(RB(0.02,0.18,0.12,0.006), m.chrome, j.knL, 0,-0.2,-0.12,0,0,0);
+    part(RB(0.24,0.12,0.34,0.012), m.gun, j.anL, 0,-0.05,0.04,0,0,0);
+    part(RB(0.26,0.03,0.36,0.012), m.chrome, j.anL, 0,-0.11,0.04,0,0,0);
+    part(RB(0.2,0.08,0.12,0.012), m.enamel, j.anL, 0,-0.06,0.2,0,0,0);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.18,14), m.gun, j.thR, 0,-0.06,0,0,0,0);
+    part(RB(0.17,0.3,0.18,0.012), m.enamel, j.thR, 0,-0.24,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.knR, 0,0,0,0,0,0);
+    part(RB(0.18,0.32,0.2,0.012), m.enamel, j.knR, 0,-0.2,0,0,0,0);
+    part(RB(0.02,0.18,0.12,0.006), m.chrome, j.knR, 0,-0.2,-0.12,0,0,0);
+    part(RB(0.24,0.12,0.34,0.012), m.gun, j.anR, 0,-0.05,0.04,0,0,0);
+    part(RB(0.26,0.03,0.36,0.012), m.chrome, j.anR, 0,-0.11,0.04,0,0,0);
+    part(RB(0.2,0.08,0.12,0.012), m.enamel, j.anR, 0,-0.06,0.2,0,0,0);
+    part(RB(0.22,0.18,0.18,0.012), m.gun, j.torso, 0,0.1,0,0,0,0);
+    part(RB(0.68,0.44,0.34,0.012), m.enamel, chest, 0,0.22,0,0,0,0);
+    part(RB(0.72,0.06,0.36,0.012), m.chrome, chest, 0,0.45,0,0,0,0);
+    part(RB(0.16,0.16,0.04,0.012), m.gold, chest, 0,0.27,0.175,0,0,0);
+    part(RB(0.1,0.1,0.05,0.012), m.lamp, chest, 0,0.27,0.18,0,0,0);
+    part(RB(0.03,0.36,0.2,0.008), m.chrome, chest, 0.12,0.3,-0.22,0,0,0);
+    part(RB(0.03,0.36,0.2,0.008), m.chrome, chest, -0.12,0.3,-0.22,0,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.06,0.1,14), m.gun, chest, 0,0.48,0,0,0,0);
+    part(RB(0.26,0.22,0.26,0.012), m.chrome, j.head, 0,0.12,0,0,0,0);
+    part(new THREE.CylinderGeometry(0,0.18,0.16,4), m.chrome, j.head, 0,0.31,0,0,0.7854,0);
+    part(new THREE.CylinderGeometry(0.075,0.075,0.03,28), m.gold, j.head, 0,0.13,0.135,1.5708,0,0);
+    part(new THREE.CylinderGeometry(0.05,0.05,0.04,28), m.eye, j.head, 0,0.13,0.145,1.5708,0,0);
+    part(new THREE.SphereGeometry(0.025,20,14), m.lamp, j.head, 0,0.41,0,0,0,0);
+    part(RB(0.02,0.1,0.1,0.006), m.enamel, j.head, 0.15,0.12,0,0,0,0);
+    part(RB(0.02,0.1,0.1,0.006), m.enamel, j.head, -0.15,0.12,0,0,0,0);
+    part(RB(0.24,0.18,0.26,0.012), m.enamel, j.shL, 0.04,0.04,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shL, 0.162,0.03,0,0,1.5708,0); q.castShadow = false; };
+    part(RB(0.03,0.2,0.16,0.008), m.chrome, j.shL, 0.15,0.17,-0.02,0,0,-0.35);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.3,14), m.gun, j.shL, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.elL, 0,0,0,0,0,0);
+    part(RB(0.17,0.3,0.17,0.012), m.enamel, j.elL, 0,-0.18,0,0,0,0);
+    part(RB(0.18,0.03,0.18,0.012), m.chrome, j.elL, 0,-0.3,0,0,0,0);
+    part(RB(0.17,0.15,0.17,0.012), m.gun, j.fiL, 0,0,0,0,0,0);
+    part(RB(0.16,0.04,0.1,0.012), m.chrome, j.fiL, 0,-0.06,0.05,0,0,0);
+    part(RB(0.24,0.18,0.26,0.012), m.enamel, j.shR, -0.04,0.04,0,0,0,0);
+    { const q = part(new THREE.PlaneGeometry(0.13,0.078), m.flag, j.shR, -0.162,0.03,0,0,-1.5708,0); q.castShadow = false; };
+    part(RB(0.03,0.2,0.16,0.008), m.chrome, j.shR, -0.15,0.17,-0.02,0,0,0.35);
+    part(new THREE.CylinderGeometry(0.06,0.06,0.3,14), m.gun, j.shR, 0,-0.17,0,0,0,0);
+    part(new THREE.SphereGeometry(0.07,20,14), m.chrome, j.elR, 0,0,0,0,0,0);
+    part(RB(0.17,0.3,0.17,0.012), m.enamel, j.elR, 0,-0.18,0,0,0,0);
+    part(RB(0.18,0.03,0.18,0.012), m.chrome, j.elR, 0,-0.3,0,0,0,0);
+    part(RB(0.17,0.15,0.17,0.012), m.gun, j.fiR, 0,0,0,0,0,0);
+    part(RB(0.16,0.04,0.1,0.012), m.chrome, j.fiR, 0,-0.06,0.05,0,0,0);
+  }
+
   setPaint(i){ this.paint = i; this.m.enamel.color.set(PAINTS[i][1]); }
   setCountry(c){ this.country = c; COUNTRIES[c].draw(this.flagTex.image.getContext('2d'),200,120); this.flagTex.needsUpdate = true; }
   play(name, dur, pk, onPeak){ this.action = { pose:name, dur, pk, t:0, fired:false, onPeak }; }
@@ -797,10 +1072,10 @@ const choice = { model:store.get('model',0), paint:store.get('paint',0), country
 let match = { best:1, wins:[0,0], round:1 };
 if (!COUNTRIES[choice.country]) choice.country = 'MX';
 const A = new Robot(0, -.62, 1, choice.paint, choice.country, choice.model);
-const Bot = new Robot(1, .62, -1, 1, 'CA', 1 - choice.model);
+const Bot = new Robot(1, .62, -1, 1, 'CA', otherModel(choice.model));
 const ROBOTS = [A, Bot];
 function computerLooks(){
-  Bot.setModel(1 - A.model);
+  Bot.setModel(otherModel(A.model));
   let p; do { p = Math.floor(Math.random()*PAINTS.length); } while (p === A.paint);
   Bot.setPaint(p); Bot.setCountry(pick(CODES));
 }
@@ -996,7 +1271,9 @@ window.R = {
 function buildHome(){
   const mk = (host, items, isOn, onPick, render) => { host.innerHTML = ''; items.forEach((it, i) => { const b = document.createElement('button');
     b.className = 'chip'; render(b, it, i); b.setAttribute('aria-pressed', isOn(it, i)); b.onclick = () => { S('r_click', .3); onPick(it, i); host.querySelectorAll('button').forEach((x, xi) => x.setAttribute('aria-pressed', isOn(items[xi], xi))); }; host.appendChild(b); }); };
-  mk($('#optModel'), MODELS, (m,i) => i === choice.model, (m,i) => { choice.model = i; store.set('model', i); A.setModel(i); Bot.setModel(1-i); }, (b,m) => b.textContent = m);
+  const setM = m => { choice.model = m; store.set('model', m); A.setModel(m); Bot.setModel(otherModel(m)); A.setPaint(choice.paint); Bot.setPaint(Bot.paint); lookSummary(); };
+  mk($('#optRobot'), ROBOT_NAMES, (n,i) => (choice.model >> 1) === i, (n,i) => setM(i * 2 + (choice.model & 1)), (b,n) => b.textContent = n);
+  mk($('#optShape'), SHAPES, (n,i) => (choice.model & 1) === i, (n,i) => setM((choice.model & ~1) | i), (b,n) => b.textContent = n);
   const pp = $('#optPaint'); pp.innerHTML = '';
   PAINTS.forEach(([n,c], i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', n + ' paint'); b.setAttribute('aria-pressed', i === choice.paint);
     b.onclick = () => { S('r_click', .3); choice.paint = i; store.set('paint', i); A.setPaint(i); rimA.color.set(c); padMats[0].color.set(c); pp.querySelectorAll('.sw').forEach((x,xi) => x.setAttribute('aria-pressed', xi === i)); }; pp.appendChild(b); });
@@ -1016,7 +1293,7 @@ function goHome(){
   mode = 'home'; timeScale = 1; resetFightView();
   $('#hud').hidden = $('#thumbs').hidden = true; $('#pause').hidden = true; $('#home').hidden = false;
   A.setModel(choice.model); A.setPaint(choice.paint); A.setCountry(choice.country);
-  Bot.setModel(1 - choice.model); hudLooks();
+  Bot.setModel(otherModel(choice.model)); hudLooks();
   orbit = true; camAnim = null;
 
 }
@@ -1047,11 +1324,11 @@ function startFight(opt){
     $('#tcName').textContent = names[i].toUpperCase(); $('#tcFlag').src = flagURL[r.country]; $('#tcMeta').textContent = sub; slam(tc, true); };
   ent = { tau:0, i:0, cues:[
     [0,    () => cut(...cA)],
-    [.3,   () => { A.base = 'hero'; S('r_whirr2', .5, .9); glide(cA[0].clone().add(new THREE.Vector3(0,.35,.15)), cA[1].clone().add(new THREE.Vector3(0,.25,0)), 1.1); }],
+    [.3,   () => { A.base = A.heroPose(); S('r_whirr2', .5, .9); glide(cA[0].clone().add(new THREE.Vector3(0,.35,.15)), cA[1].clone().add(new THREE.Vector3(0,.25,0)), 1.1); }],
     [.8,   () => { A.eyeTarget = 1; S('r_click', .5); A.j.head.localToWorld(v3.set(0,.15,.17)); flashAt(v3.clone(), .55, 0xffd640); }],
     [.9,   () => card(A, 0, COUNTRIES[A.country].name)],
     [2.2,  () => { $('#titlecard').hidden = true; cut(...cB); }],
-    [2.5,  () => { Bot.base = 'hero'; S('r_whirr1', .5, .9); glide(cB[0].clone().add(new THREE.Vector3(0,.35,-.15)), cB[1].clone().add(new THREE.Vector3(0,.25,0)), 1.1); }],
+    [2.5,  () => { Bot.base = Bot.heroPose(); S('r_whirr1', .5, .9); glide(cB[0].clone().add(new THREE.Vector3(0,.35,-.15)), cB[1].clone().add(new THREE.Vector3(0,.25,0)), 1.1); }],
     [3.0,  () => { Bot.eyeTarget = 1; S('r_click', .5); Bot.j.head.localToWorld(v3.set(0,.15,.17)); flashAt(v3.clone(), .55, 0xffd640); }],
     [3.1,  () => card(Bot, 1, `${duelRole ? MODELS[Bot.model] : LEVELS[choice.level]} · ${COUNTRIES[Bot.country].name}`)],
     [4.4,  () => toBell()],
@@ -1184,7 +1461,7 @@ function startFall(){
 function startWin(){
   const r = film.r, w = ROBOTS[r.w];
   film.phase = 'win'; timeScale = 1; document.body.classList.remove('film'); setTag(null); mode = 'result';
-  w.base = 'victory'; w.drive = null; w.k = 8; w.bobAmp = 2.2;
+  w.base = w.victoryPose(); w.drive = null; w.k = 8; w.bobAmp = 2.2;
   const el = $('#winner'), cols = COUNTRIES[w.country].colors;
   el.querySelector('.band').style.setProperty('--stripes', `linear-gradient(90deg,transparent,${cols.map((c,i)=>`${c} ${10+i*80/cols.length}%,${c} ${10+(i+1)*80/cols.length}%`).join(',')},transparent)`);
   $('#wTop').textContent = 'Winner'; $('#wName').textContent = film.wasDemo ? (r.w ? 'COMPUTER 2' : 'COMPUTER 1') : (r.w === 0 ? 'YOU WIN!' : 'COMPUTER WINS'); $('#wFlag').src = flagURL[w.country]; $('#wMeta').textContent = COUNTRIES[w.country].name;
@@ -1381,7 +1658,10 @@ $('#lookBtn').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = false
 $('#lookDone').onclick = () => { S('r_click', .3); $('#lookSheet').hidden = true; lookSummary(); };
 $('#setBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = false; };
 $('#setDone').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; };
-if (!AND || Q.get('mock') === '1') { const sh = Q.get('shot'); if (sh) setTimeout(() => { if (sh !== 'home') openFightMenu(); if (sh === 'fightc') $('#mComputer').click(); if (sh === 'look') $('#lookBtn').click(); if (sh === 'set') { closeFightMenu(); $('#home').hidden = false; $('#setBtn').click(); } }, 1500); }
+if (!AND || Q.get('mock') === '1') { if (Q.get('shot') === 'face') setTimeout(() => { const n = +Q.get('m');
+    $('#home').hidden = true; mode = 'face'; orbit = false; camera.clearViewOffset(); Bot.j.root.visible = false;
+    A.setModel(n); A.setPaint(+(Q.get('p') || 0)); A.reset(); A.base = Q.get('pose') || 'portrait'; A.bobAmp = 0; camera.fov = Q.get('pose') ? 34 : 20; camera.updateProjectionMatrix(); camAnim = null; }, 1200);
+  const sh = Q.get('shot'); if (sh && sh !== 'face') setTimeout(() => { if (sh !== 'home') openFightMenu(); if (sh === 'fightc') $('#mComputer').click(); if (sh === 'look') $('#lookBtn').click(); if (sh === 'set') { closeFightMenu(); $('#home').hidden = false; $('#setBtn').click(); } }, 1500); }
 $('#viewBtn').onclick = () => { S('r_click', .3); setView(view === 'eyes' ? 'free' : 'eyes'); };
 $('#cardsBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; openTutorial(); };
 $('#labBtn').onclick = () => { S('r_click', .3); $('#setSheet').hidden = true; openLab(); };
@@ -1437,6 +1717,8 @@ function eyesCam(){
   camera.position.set(v3.x - f.x*.06, v3.y + .16, v3.z - f.z*.06);
   Bot.j.head.getWorldPosition(look); look.y += .02;
 }
+/* laptop-only portraits of each robot's face (for the logo): arms down, the camera straight in front of the head */
+function faceAim(){ A.j.head.getWorldPosition(v3); const f = A.fwd(_hf); if (Q.get('pose')) { v3.y -= .45; camera.position.copy(v3).addScaledVector(f, 3.6).add(_hf.set(1.2,0,0)); } else { v3.y += .14; camera.position.copy(v3).addScaledVector(f, 1.5); } look.copy(v3); }
 function hurtFlash(){ if (CALM) return; const h = $('#hurt'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on'))); }
 
 /* ---------- AR: the ring on a real table (Google AR on the 8T, camera-lite on the POCO) ---------- */
@@ -1696,6 +1978,7 @@ function frame(){
     else if (orbit){ const a = wall*.18, R0 = (mode === 'home' ? 4.0 : 3.4)*fitK(); const c = mode === 'home' ? v3.set(0, 1.05, 0) : orbitCenter;
       camera.position.set(c.x + Math.sin(a)*R0, mode === 'home' ? 1.5 : 1.6, c.z + Math.cos(a)*R0); look.copy(c); }
     else if (mode === 'fight' || mode === 'demo'){ if (view === 'eyes' && mode === 'fight') eyesCam(); else castCam(dt); }
+    else if (mode === 'face') faceAim();
     camera.lookAt(look);
   }
   shakeAmp *= Math.exp(-dt*7);

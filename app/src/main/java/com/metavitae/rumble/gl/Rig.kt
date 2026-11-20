@@ -90,7 +90,13 @@ object Poses {
         all["stun"] = g("torsoX" to -.2f, "headX" to -.35f, "shLx" to -.45f, "shLz" to .3f, "elLx" to -.9f, "shRx" to -.5f, "shRz" to -.3f, "elRx" to -1.0f, "knLx" to .6f, "knRx" to .5f)
         all["crouch"] = Pose.of("torsoX" to .55f, "headX" to .5f, "shLx" to -.5f, "shLz" to -.55f, "elLx" to -1.75f, "shRx" to -.5f, "shRz" to .55f, "elRx" to -1.75f, "thLx" to -1.05f, "knLx" to 1.7f, "thRx" to -.8f, "knRx" to 1.55f, "thLz" to .1f, "thRz" to -.1f)
         all["hero"] = Pose.of("torsoX" to -.08f, "headX" to -.2f, "shRx" to -2.75f, "shRz" to .12f, "elRx" to -.25f, "shLx" to -1.25f, "shLz" to -.25f, "elLx" to -1.7f, "thLx" to -.38f, "knLx" to .34f, "thRx" to .24f, "knRx" to .18f, "thLz" to .2f, "thRz" to -.2f)
-        // each robot its own victory (founder, Nov 19): Square throws both arms up in a V, head back
+        // each robot its own entrance and victory (founder, Nov 19), the same for its Round and Square
+        all["heroTank"] = Pose.of("torsoX" to .12f, "headX" to .05f, "shLx" to -1.35f, "shLz" to -.32f, "elLx" to -1.5f, "shRx" to -1.35f, "shRz" to .32f, "elRx" to -1.5f,
+            "thLx" to -.35f, "knLx" to .5f, "thRx" to .15f, "knRx" to .45f, "thLz" to .24f, "thRz" to -.24f)
+        all["victoryTank"] = Pose.of("torsoX" to -.05f, "headX" to -.2f, "shLx" to -1.55f, "shLz" to .75f, "elLx" to -1.85f, "shRx" to -1.55f, "shRz" to -.75f, "elRx" to -1.85f,
+            "thLx" to -.3f, "knLx" to .45f, "thRx" to .2f, "knRx" to .4f, "thLz" to .28f, "thRz" to -.28f)
+        all["heroRocket"] = Pose.of("torsoX" to -.12f, "headX" to -.35f, "shRx" to -2.5f, "shRz" to -.15f, "elRx" to -.1f, "shLx" to -.2f, "shLz" to .45f, "elLx" to -1.2f,
+            "thLx" to -.2f, "knLx" to .2f, "thRx" to .1f, "knRx" to .1f)
         all["victorySq"] = Pose.of("torsoX" to -.2f, "headX" to -.42f, "shLx" to -2.7f, "shLz" to .5f, "elLx" to -.25f, "shRx" to -2.7f, "shRz" to -.5f, "elRx" to -.25f,
             "thLx" to -.3f, "knLx" to .3f, "thRx" to .2f, "knRx" to .2f, "thLz" to .22f, "thRz" to -.22f)
         all["victory"] = Pose.of("torsoX" to -.14f, "headX" to -.32f, "shRx" to -2.95f, "shRz" to -.05f, "elRx" to -.15f, "shLx" to -.35f, "shLz" to .8f, "elLx" to -.7f, "thLx" to -.22f, "knLx" to .22f, "thRx" to .16f, "knRx" to .16f, "thLz" to .15f, "thRz" to -.15f)
@@ -148,8 +154,279 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
     private fun build() {
         root = Node(homeX, 0f, 0f); root.ry = yaw
         pivot = root.add(Node(0f, 0f, -.17f)); val body = pivot.add(Node(0f, 0f, .17f))
-        if (model == 1) buildSquare(body) else buildRound(body)
+        when (model) { 1 -> buildSquare(body); 2 -> buildTankRound(body); 3 -> buildTankSquare(body); 4 -> buildRocketRound(body); 5 -> buildRocketSquare(body); else -> buildRound(body) }
     }
+
+    private fun buildTankRound(body: Node) {
+        val m = looks
+        hips = body.add(Node())
+        for (s in intArrayOf(1, -1)) { val th = hips.add(Node(s * .14f, -.04f, 0f)); val kn = th.add(Node(0f, -.42f, 0f)); val an = kn.add(Node(0f, -.40f, 0f))
+            if (s > 0) { thL = th; knL = kn; anL = an } else { thR = th; knR = kn; anR = an } }
+        torso = hips.add(Node(0f, .07f, 0f)); val chest = torso.add(Node(0f, .2f, 0f)); head = chest.add(Node(0f, .49f, 0f))
+        for (s in intArrayOf(1, -1)) { val sh = chest.add(Node(s * .44f, .3f, 0f)); val el = sh.add(Node(0f, -.34f, 0f)); val fi = el.add(Node(0f, -.41f, 0f))
+            if (s > 0) { shL = sh; elL = el; fiL = fi } else { shR = sh; elR = el; fiR = fi } }
+        p(hips, M.rb(0.56f, 0.2f, 0.34f, 0.056f), m.gun, 0f, -0.02f, 0f, 0f, 0f, 0f)
+        p(hips, M.rb(0.6f, 0.06f, 0.36f, 0.0168f), m.chrome, 0f, 0.08f, 0f, 0f, 0f, 0f)
+        p(hips, M.rb(0.2f, 0.16f, 0.05f, 0.014f), m.enamel, 0f, -0.02f, 0.18f, 0f, 0f, 0f)
+        p(thL, M.cyl(0.08f, 0.08f, 0.2f, 16), m.gun, 0f, -0.1f, 0f, 0f, 0f, 0f)
+        p(thL, M.rb(0.24f, 0.28f, 0.26f, 0.0672f), m.enamel, 0f, -0.27f, 0.005f, 0f, 0f, 0f)
+        p(knL, M.sph(0.08f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knL, M.rb(0.18f, 0.12f, 0.08f, 0.0224f), m.chrome, 0f, 0f, 0.13f, 0f, 0f, 0f)
+        p(knL, M.rb(0.26f, 0.36f, 0.28f, 0.0728f), m.enamel, 0f, -0.21f, 0f, 0f, 0f, 0f)
+        p(knL, M.sph(0.017f, 20, 14), m.chrome, 0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(knL, M.sph(0.017f, 20, 14), m.chrome, -0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(anL, M.rb(0.32f, 0.14f, 0.44f, 0.0392f), m.enamel, 0f, -0.04f, 0.06f, 0f, 0f, 0f)
+        p(anL, M.rb(0.3f, 0.06f, 0.12f, 0.0168f), m.chrome, 0f, -0.06f, 0.25f, 0f, 0f, 0f)
+        p(thR, M.cyl(0.08f, 0.08f, 0.2f, 16), m.gun, 0f, -0.1f, 0f, 0f, 0f, 0f)
+        p(thR, M.rb(0.24f, 0.28f, 0.26f, 0.0672f), m.enamel, 0f, -0.27f, 0.005f, 0f, 0f, 0f)
+        p(knR, M.sph(0.08f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knR, M.rb(0.18f, 0.12f, 0.08f, 0.0224f), m.chrome, 0f, 0f, 0.13f, 0f, 0f, 0f)
+        p(knR, M.rb(0.26f, 0.36f, 0.28f, 0.0728f), m.enamel, 0f, -0.21f, 0f, 0f, 0f, 0f)
+        p(knR, M.sph(0.017f, 20, 14), m.chrome, 0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(knR, M.sph(0.017f, 20, 14), m.chrome, -0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(anR, M.rb(0.32f, 0.14f, 0.44f, 0.0392f), m.enamel, 0f, -0.04f, 0.06f, 0f, 0f, 0f)
+        p(anR, M.rb(0.3f, 0.06f, 0.12f, 0.0168f), m.chrome, 0f, -0.06f, 0.25f, 0f, 0f, 0f)
+        p(torso, M.cyl(0.19f, 0.19f, 0.06f, 24), m.gun, 0f, 0.05f, 0f, 0f, 0f, 0f)
+        p(torso, M.cyl(0.19f, 0.19f, 0.06f, 24), m.gun, 0f, 0.12f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.84f, 0.46f, 0.44f, 0.1232f), m.enamel, 0f, 0.22f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.88f, 0.08f, 0.46f, 0.0224f), m.chrome, 0f, 0.43f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.0056f), m.gun, 0f, 0.1f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.0056f), m.gun, 0f, 0.145f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.0056f), m.gun, 0f, 0.19f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.0056f), m.gun, 0f, 0.235f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.cyl(0.08f, 0.08f, 0.05f, 28), m.lamp, 0f, 0.32f, 0.222f, 1.5708f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, 0.37f, 0.05f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, 0.37f, 0.37f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, -0.37f, 0.05f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, -0.37f, 0.37f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.rb(0.5f, 0.32f, 0.14f, 0.0392f), m.gun, 0f, 0.24f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.035f, 0.035f, 0.2f, 12), m.chrome, 0.16f, 0.47f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.035f, 0.035f, 0.2f, 12), m.chrome, -0.16f, 0.47f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.rb(0.2f, 0.07f, 0.18f, 0.0196f), m.gun, 0f, 0.47f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.34f, 0.2f, 0.32f, 0.056f), m.enamel, 0f, 0.1f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.32f, 0.08f, 0.03f, 0.01f), m.gun, 0f, 0.12f, 0.158f, 0f, 0f, 0f)
+        p(head, M.rb(0.28f, 0.035f, 0.02f, 0.008f), m.eye, 0f, 0.12f, 0.172f, 0f, 0f, 0f)
+        p(head, M.rb(0.24f, 0.06f, 0.04f, 0.0112f), m.chrome, 0f, 0.03f, 0.16f, 0f, 0f, 0f)
+        p(head, M.rb(0.08f, 0.05f, 0.26f, 0.014f), m.chrome, 0f, 0.22f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 20), m.gold, 0.18f, 0.1f, 0f, 0f, 0f, 1.5708f)
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 20), m.gold, -0.18f, 0.1f, 0f, 0f, 0f, 1.5708f).apply { stage = 1 }
+        p(shL, M.sph(0.21f, 20, 14), m.enamel, 0.04f, 0.06f, 0f, 0f, 0f, 0f, 1.1f, 0.85f, 1f).apply { stage = 2 }
+        p(shL, M.tor(0.19f, 0.022f, 10, 32), m.chrome, 0.04f, 0.06f, 0f, 0f, 1.5708f, 0f).apply { stage = 2 }
+        p(shL, M.pl(0.13f, 0.078f), m.flag, 0.27f, 0.05f, 0f, 0f, 1.5708f, 0f).apply { stage = 2; shadow = false }
+        p(shL, M.cyl(0.075f, 0.075f, 0.3f, 16), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elL, M.sph(0.085f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elL, M.cyl(0.12f, 0.15f, 0.32f, 24), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(elL, M.tor(0.148f, 0.02f, 10, 32), m.chrome, 0f, -0.33f, 0f, 1.5708f, 0f, 0f)
+        p(fiL, M.rb(0.22f, 0.19f, 0.22f, 0.0532f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.23f, 0.05f, 0.12f, 0.014f), m.chrome, 0f, -0.07f, 0.06f, 0f, 0f, 0f)
+        p(shR, M.sph(0.21f, 20, 14), m.enamel, -0.04f, 0.06f, 0f, 0f, 0f, 0f, 1.1f, 0.85f, 1f)
+        p(shR, M.tor(0.19f, 0.022f, 10, 32), m.chrome, -0.04f, 0.06f, 0f, 0f, 1.5708f, 0f)
+        p(shR, M.pl(0.13f, 0.078f), m.flag, -0.27f, 0.05f, 0f, 0f, -1.5708f, 0f).apply { shadow = false }
+        p(shR, M.cyl(0.075f, 0.075f, 0.3f, 16), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elR, M.sph(0.085f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elR, M.cyl(0.12f, 0.15f, 0.32f, 24), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(elR, M.tor(0.148f, 0.02f, 10, 32), m.chrome, 0f, -0.33f, 0f, 1.5708f, 0f, 0f)
+        p(fiR, M.rb(0.22f, 0.19f, 0.22f, 0.0532f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.23f, 0.05f, 0.12f, 0.014f), m.chrome, 0f, -0.07f, 0.06f, 0f, 0f, 0f)
+    }
+
+    private fun buildTankSquare(body: Node) {
+        val m = looks
+        hips = body.add(Node())
+        for (s in intArrayOf(1, -1)) { val th = hips.add(Node(s * .14f, -.04f, 0f)); val kn = th.add(Node(0f, -.42f, 0f)); val an = kn.add(Node(0f, -.40f, 0f))
+            if (s > 0) { thL = th; knL = kn; anL = an } else { thR = th; knR = kn; anR = an } }
+        torso = hips.add(Node(0f, .07f, 0f)); val chest = torso.add(Node(0f, .2f, 0f)); head = chest.add(Node(0f, .49f, 0f))
+        for (s in intArrayOf(1, -1)) { val sh = chest.add(Node(s * .44f, .3f, 0f)); val el = sh.add(Node(0f, -.34f, 0f)); val fi = el.add(Node(0f, -.41f, 0f))
+            if (s > 0) { shL = sh; elL = el; fiL = fi } else { shR = sh; elR = el; fiR = fi } }
+        p(hips, M.rb(0.56f, 0.2f, 0.34f, 0.012f), m.gun, 0f, -0.02f, 0f, 0f, 0f, 0f)
+        p(hips, M.rb(0.6f, 0.06f, 0.36f, 0.012f), m.chrome, 0f, 0.08f, 0f, 0f, 0f, 0f)
+        p(hips, M.rb(0.2f, 0.16f, 0.05f, 0.012f), m.enamel, 0f, -0.02f, 0.18f, 0f, 0f, 0f)
+        p(thL, M.cyl(0.08f, 0.08f, 0.2f, 16), m.gun, 0f, -0.1f, 0f, 0f, 0f, 0f)
+        p(thL, M.rb(0.24f, 0.28f, 0.26f, 0.012f), m.enamel, 0f, -0.27f, 0.005f, 0f, 0f, 0f)
+        p(knL, M.sph(0.08f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knL, M.rb(0.18f, 0.12f, 0.08f, 0.012f), m.chrome, 0f, 0f, 0.13f, 0f, 0f, 0f)
+        p(knL, M.rb(0.26f, 0.36f, 0.28f, 0.012f), m.enamel, 0f, -0.21f, 0f, 0f, 0f, 0f)
+        p(knL, M.sph(0.017f, 20, 14), m.chrome, 0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(knL, M.sph(0.017f, 20, 14), m.chrome, -0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(anL, M.rb(0.32f, 0.14f, 0.44f, 0.012f), m.enamel, 0f, -0.04f, 0.06f, 0f, 0f, 0f)
+        p(anL, M.rb(0.3f, 0.06f, 0.12f, 0.012f), m.chrome, 0f, -0.06f, 0.25f, 0f, 0f, 0f)
+        p(thR, M.cyl(0.08f, 0.08f, 0.2f, 16), m.gun, 0f, -0.1f, 0f, 0f, 0f, 0f)
+        p(thR, M.rb(0.24f, 0.28f, 0.26f, 0.012f), m.enamel, 0f, -0.27f, 0.005f, 0f, 0f, 0f)
+        p(knR, M.sph(0.08f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knR, M.rb(0.18f, 0.12f, 0.08f, 0.012f), m.chrome, 0f, 0f, 0.13f, 0f, 0f, 0f)
+        p(knR, M.rb(0.26f, 0.36f, 0.28f, 0.012f), m.enamel, 0f, -0.21f, 0f, 0f, 0f, 0f)
+        p(knR, M.sph(0.017f, 20, 14), m.chrome, 0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(knR, M.sph(0.017f, 20, 14), m.chrome, -0.07f, -0.12f, 0.145f, 0f, 0f, 0f)
+        p(anR, M.rb(0.32f, 0.14f, 0.44f, 0.012f), m.enamel, 0f, -0.04f, 0.06f, 0f, 0f, 0f)
+        p(anR, M.rb(0.3f, 0.06f, 0.12f, 0.012f), m.chrome, 0f, -0.06f, 0.25f, 0f, 0f, 0f)
+        p(torso, M.rb(0.36f, 0.06f, 0.28f, 0.012f), m.gun, 0f, 0.05f, 0f, 0f, 0f, 0f)
+        p(torso, M.rb(0.36f, 0.06f, 0.28f, 0.012f), m.gun, 0f, 0.12f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.84f, 0.46f, 0.44f, 0.012f), m.enamel, 0f, 0.22f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.88f, 0.08f, 0.46f, 0.012f), m.chrome, 0f, 0.43f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.012f), m.gun, 0f, 0.1f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.012f), m.gun, 0f, 0.145f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.012f), m.gun, 0f, 0.19f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.36f, 0.03f, 0.02f, 0.012f), m.gun, 0f, 0.235f, 0.225f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.18f, 0.07f, 0.05f, 0.012f), m.lamp, 0f, 0.32f, 0.222f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, 0.37f, 0.05f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, 0.37f, 0.37f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, -0.37f, 0.05f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.sph(0.02f, 20, 14), m.chrome, -0.37f, 0.37f, 0.225f, 0f, 0f, 0f)
+        p(chest, M.rb(0.5f, 0.32f, 0.14f, 0.012f), m.gun, 0f, 0.24f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.035f, 0.035f, 0.2f, 12), m.chrome, 0.16f, 0.47f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.035f, 0.035f, 0.2f, 12), m.chrome, -0.16f, 0.47f, -0.28f, 0f, 0f, 0f)
+        p(chest, M.rb(0.2f, 0.07f, 0.18f, 0.012f), m.gun, 0f, 0.47f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.34f, 0.2f, 0.32f, 0.012f), m.enamel, 0f, 0.1f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.32f, 0.08f, 0.03f, 0.01f), m.gun, 0f, 0.12f, 0.158f, 0f, 0f, 0f)
+        p(head, M.rb(0.28f, 0.035f, 0.02f, 0.008f), m.eye, 0f, 0.12f, 0.172f, 0f, 0f, 0f)
+        p(head, M.rb(0.24f, 0.06f, 0.04f, 0.012f), m.chrome, 0f, 0.03f, 0.16f, 0f, 0f, 0f)
+        p(head, M.rb(0.08f, 0.05f, 0.26f, 0.012f), m.chrome, 0f, 0.22f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 20), m.gold, 0.18f, 0.1f, 0f, 0f, 0f, 1.5708f)
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 20), m.gold, -0.18f, 0.1f, 0f, 0f, 0f, 1.5708f).apply { stage = 1 }
+        p(shL, M.rb(0.32f, 0.22f, 0.34f, 0.012f), m.enamel, 0.05f, 0.06f, 0f, 0f, 0f, 0f).apply { stage = 2 }
+        p(shL, M.rb(0.33f, 0.035f, 0.35f, 0.012f), m.chrome, 0.05f, 0.15f, 0f, 0f, 0f, 0f).apply { stage = 2 }
+        p(shL, M.pl(0.13f, 0.078f), m.flag, 0.214f, 0.05f, 0f, 0f, 1.5708f, 0f).apply { stage = 2; shadow = false }
+        p(shL, M.cyl(0.075f, 0.075f, 0.3f, 16), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elL, M.sph(0.085f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elL, M.rb(0.26f, 0.32f, 0.26f, 0.012f), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(elL, M.rb(0.27f, 0.03f, 0.27f, 0.012f), m.chrome, 0f, -0.08f, 0f, 0f, 0f, 0f)
+        p(elL, M.rb(0.27f, 0.03f, 0.27f, 0.012f), m.chrome, 0f, -0.3f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.22f, 0.19f, 0.22f, 0.012f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.23f, 0.05f, 0.12f, 0.012f), m.chrome, 0f, -0.07f, 0.06f, 0f, 0f, 0f)
+        p(shR, M.rb(0.32f, 0.22f, 0.34f, 0.012f), m.enamel, -0.05f, 0.06f, 0f, 0f, 0f, 0f)
+        p(shR, M.rb(0.33f, 0.035f, 0.35f, 0.012f), m.chrome, -0.05f, 0.15f, 0f, 0f, 0f, 0f)
+        p(shR, M.pl(0.13f, 0.078f), m.flag, -0.214f, 0.05f, 0f, 0f, -1.5708f, 0f).apply { shadow = false }
+        p(shR, M.cyl(0.075f, 0.075f, 0.3f, 16), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elR, M.sph(0.085f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elR, M.rb(0.26f, 0.32f, 0.26f, 0.012f), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(elR, M.rb(0.27f, 0.03f, 0.27f, 0.012f), m.chrome, 0f, -0.08f, 0f, 0f, 0f, 0f)
+        p(elR, M.rb(0.27f, 0.03f, 0.27f, 0.012f), m.chrome, 0f, -0.3f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.22f, 0.19f, 0.22f, 0.012f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.23f, 0.05f, 0.12f, 0.012f), m.chrome, 0f, -0.07f, 0.06f, 0f, 0f, 0f)
+    }
+
+    private fun buildRocketRound(body: Node) {
+        val m = looks
+        hips = body.add(Node())
+        for (s in intArrayOf(1, -1)) { val th = hips.add(Node(s * .14f, -.04f, 0f)); val kn = th.add(Node(0f, -.42f, 0f)); val an = kn.add(Node(0f, -.40f, 0f))
+            if (s > 0) { thL = th; knL = kn; anL = an } else { thR = th; knR = kn; anR = an } }
+        torso = hips.add(Node(0f, .07f, 0f)); val chest = torso.add(Node(0f, .2f, 0f)); head = chest.add(Node(0f, .49f, 0f))
+        for (s in intArrayOf(1, -1)) { val sh = chest.add(Node(s * .44f, .3f, 0f)); val el = sh.add(Node(0f, -.34f, 0f)); val fi = el.add(Node(0f, -.41f, 0f))
+            if (s > 0) { shL = sh; elL = el; fiL = fi } else { shR = sh; elR = el; fiR = fi } }
+        p(hips, M.cyl(0.2f, 0.16f, 0.18f, 24), m.gun, 0f, -0.02f, 0f, 0f, 0f, 0f)
+        p(hips, M.tor(0.2f, 0.025f, 10, 32), m.chrome, 0f, 0.07f, 0f, 1.5708f, 0f, 0f)
+        p(thL, M.cyl(0.06f, 0.06f, 0.18f, 14), m.gun, 0f, -0.06f, 0f, 0f, 0f, 0f)
+        p(thL, M.cyl(0.09f, 0.075f, 0.3f, 20), m.enamel, 0f, -0.24f, 0f, 0f, 0f, 0f)
+        p(knL, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knL, M.cyl(0.08f, 0.11f, 0.32f, 20), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(knL, M.rb(0.02f, 0.18f, 0.12f, 0.006f), m.chrome, 0f, -0.2f, -0.12f, 0f, 0f, 0f)
+        p(anL, M.cyl(0.1f, 0.15f, 0.14f, 24), m.gun, 0f, -0.05f, 0.02f, 0f, 0f, 0f)
+        p(anL, M.tor(0.14f, 0.02f, 10, 32), m.chrome, 0f, -0.11f, 0.02f, 1.5708f, 0f, 0f)
+        p(anL, M.sph(0.085f, 20, 14), m.enamel, 0f, -0.06f, 0.15f, 0f, 0f, 0f, 1f, 0.7f, 1.2f)
+        p(thR, M.cyl(0.06f, 0.06f, 0.18f, 14), m.gun, 0f, -0.06f, 0f, 0f, 0f, 0f)
+        p(thR, M.cyl(0.09f, 0.075f, 0.3f, 20), m.enamel, 0f, -0.24f, 0f, 0f, 0f, 0f)
+        p(knR, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knR, M.cyl(0.08f, 0.11f, 0.32f, 20), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(knR, M.rb(0.02f, 0.18f, 0.12f, 0.006f), m.chrome, 0f, -0.2f, -0.12f, 0f, 0f, 0f)
+        p(anR, M.cyl(0.1f, 0.15f, 0.14f, 24), m.gun, 0f, -0.05f, 0.02f, 0f, 0f, 0f)
+        p(anR, M.tor(0.14f, 0.02f, 10, 32), m.chrome, 0f, -0.11f, 0.02f, 1.5708f, 0f, 0f)
+        p(anR, M.sph(0.085f, 20, 14), m.enamel, 0f, -0.06f, 0.15f, 0f, 0f, 0f, 1f, 0.7f, 1.2f)
+        p(torso, M.cyl(0.12f, 0.12f, 0.18f, 20), m.gun, 0f, 0.1f, 0f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.36f, 0.24f, 0.44f, 32), m.enamel, 0f, 0.22f, 0f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.38f, 0.38f, 0.06f, 32), m.chrome, 0f, 0.45f, 0f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.09f, 0.09f, 0.04f, 28), m.gold, 0f, 0.27f, 0.3f, 1.5708f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.cyl(0.055f, 0.055f, 0.05f, 28), m.lamp, 0f, 0.27f, 0.31f, 1.5708f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.03f, 0.36f, 0.2f, 0.008f), m.chrome, 0.12f, 0.3f, -0.3f, 0f, 0f, 0f)
+        p(chest, M.rb(0.03f, 0.36f, 0.2f, 0.008f), m.chrome, -0.12f, 0.3f, -0.3f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.05f, 0.06f, 0.1f, 14), m.gun, 0f, 0.48f, 0f, 0f, 0f, 0f)
+        p(head, M.cyl(0.13f, 0.15f, 0.22f, 24), m.chrome, 0f, 0.12f, 0f, 0f, 0f, 0f)
+        p(head, M.cyl(0f, 0.13f, 0.16f, 24), m.chrome, 0f, 0.31f, 0f, 0f, 0f, 0f)
+        p(head, M.cyl(0.075f, 0.075f, 0.03f, 28), m.gold, 0f, 0.13f, 0.15f, 1.5708f, 0f, 0f)
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 28), m.eye, 0f, 0.13f, 0.16f, 1.5708f, 0f, 0f)
+        p(head, M.sph(0.025f, 20, 14), m.lamp, 0f, 0.41f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(head, M.rb(0.02f, 0.1f, 0.1f, 0.006f), m.enamel, 0.15f, 0.12f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.02f, 0.1f, 0.1f, 0.006f), m.enamel, -0.15f, 0.12f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(shL, M.sph(0.15f, 20, 14), m.enamel, 0.03f, 0.04f, 0f, 0f, 0f, 0f).apply { stage = 2 }
+        p(shL, M.pl(0.13f, 0.078f), m.flag, 0.185f, 0.03f, 0f, 0f, 1.5708f, 0f).apply { stage = 2; shadow = false }
+        p(shL, M.rb(0.03f, 0.2f, 0.16f, 0.008f), m.chrome, 0.15f, 0.17f, -0.02f, 0f, 0f, -0.35f).apply { stage = 2 }
+        p(shL, M.cyl(0.06f, 0.06f, 0.3f, 14), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elL, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elL, M.cyl(0.075f, 0.1f, 0.3f, 20), m.enamel, 0f, -0.18f, 0f, 0f, 0f, 0f)
+        p(elL, M.tor(0.1f, 0.02f, 10, 32), m.chrome, 0f, -0.3f, 0f, 1.5708f, 0f, 0f)
+        p(fiL, M.sph(0.095f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.16f, 0.04f, 0.1f, 0.0112f), m.chrome, 0f, -0.06f, 0.05f, 0f, 0f, 0f)
+        p(shR, M.sph(0.15f, 20, 14), m.enamel, -0.03f, 0.04f, 0f, 0f, 0f, 0f)
+        p(shR, M.pl(0.13f, 0.078f), m.flag, -0.185f, 0.03f, 0f, 0f, -1.5708f, 0f).apply { shadow = false }
+        p(shR, M.rb(0.03f, 0.2f, 0.16f, 0.008f), m.chrome, -0.15f, 0.17f, -0.02f, 0f, 0f, 0.35f)
+        p(shR, M.cyl(0.06f, 0.06f, 0.3f, 14), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elR, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elR, M.cyl(0.075f, 0.1f, 0.3f, 20), m.enamel, 0f, -0.18f, 0f, 0f, 0f, 0f)
+        p(elR, M.tor(0.1f, 0.02f, 10, 32), m.chrome, 0f, -0.3f, 0f, 1.5708f, 0f, 0f)
+        p(fiR, M.sph(0.095f, 20, 14), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.16f, 0.04f, 0.1f, 0.0112f), m.chrome, 0f, -0.06f, 0.05f, 0f, 0f, 0f)
+    }
+
+    private fun buildRocketSquare(body: Node) {
+        val m = looks
+        hips = body.add(Node())
+        for (s in intArrayOf(1, -1)) { val th = hips.add(Node(s * .14f, -.04f, 0f)); val kn = th.add(Node(0f, -.42f, 0f)); val an = kn.add(Node(0f, -.40f, 0f))
+            if (s > 0) { thL = th; knL = kn; anL = an } else { thR = th; knR = kn; anR = an } }
+        torso = hips.add(Node(0f, .07f, 0f)); val chest = torso.add(Node(0f, .2f, 0f)); head = chest.add(Node(0f, .49f, 0f))
+        for (s in intArrayOf(1, -1)) { val sh = chest.add(Node(s * .44f, .3f, 0f)); val el = sh.add(Node(0f, -.34f, 0f)); val fi = el.add(Node(0f, -.41f, 0f))
+            if (s > 0) { shL = sh; elL = el; fiL = fi } else { shR = sh; elR = el; fiR = fi } }
+        p(hips, M.rb(0.42f, 0.18f, 0.26f, 0.012f), m.gun, 0f, -0.02f, 0f, 0f, 0f, 0f)
+        p(hips, M.rb(0.46f, 0.04f, 0.3f, 0.012f), m.chrome, 0f, 0.07f, 0f, 0f, 0f, 0f)
+        p(thL, M.cyl(0.06f, 0.06f, 0.18f, 14), m.gun, 0f, -0.06f, 0f, 0f, 0f, 0f)
+        p(thL, M.rb(0.17f, 0.3f, 0.18f, 0.012f), m.enamel, 0f, -0.24f, 0f, 0f, 0f, 0f)
+        p(knL, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knL, M.rb(0.18f, 0.32f, 0.2f, 0.012f), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(knL, M.rb(0.02f, 0.18f, 0.12f, 0.006f), m.chrome, 0f, -0.2f, -0.12f, 0f, 0f, 0f)
+        p(anL, M.rb(0.24f, 0.12f, 0.34f, 0.012f), m.gun, 0f, -0.05f, 0.04f, 0f, 0f, 0f)
+        p(anL, M.rb(0.26f, 0.03f, 0.36f, 0.012f), m.chrome, 0f, -0.11f, 0.04f, 0f, 0f, 0f)
+        p(anL, M.rb(0.2f, 0.08f, 0.12f, 0.012f), m.enamel, 0f, -0.06f, 0.2f, 0f, 0f, 0f)
+        p(thR, M.cyl(0.06f, 0.06f, 0.18f, 14), m.gun, 0f, -0.06f, 0f, 0f, 0f, 0f)
+        p(thR, M.rb(0.17f, 0.3f, 0.18f, 0.012f), m.enamel, 0f, -0.24f, 0f, 0f, 0f, 0f)
+        p(knR, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(knR, M.rb(0.18f, 0.32f, 0.2f, 0.012f), m.enamel, 0f, -0.2f, 0f, 0f, 0f, 0f)
+        p(knR, M.rb(0.02f, 0.18f, 0.12f, 0.006f), m.chrome, 0f, -0.2f, -0.12f, 0f, 0f, 0f)
+        p(anR, M.rb(0.24f, 0.12f, 0.34f, 0.012f), m.gun, 0f, -0.05f, 0.04f, 0f, 0f, 0f)
+        p(anR, M.rb(0.26f, 0.03f, 0.36f, 0.012f), m.chrome, 0f, -0.11f, 0.04f, 0f, 0f, 0f)
+        p(anR, M.rb(0.2f, 0.08f, 0.12f, 0.012f), m.enamel, 0f, -0.06f, 0.2f, 0f, 0f, 0f)
+        p(torso, M.rb(0.22f, 0.18f, 0.18f, 0.012f), m.gun, 0f, 0.1f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.68f, 0.44f, 0.34f, 0.012f), m.enamel, 0f, 0.22f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.72f, 0.06f, 0.36f, 0.012f), m.chrome, 0f, 0.45f, 0f, 0f, 0f, 0f)
+        p(chest, M.rb(0.16f, 0.16f, 0.04f, 0.012f), m.gold, 0f, 0.27f, 0.175f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.1f, 0.1f, 0.05f, 0.012f), m.lamp, 0f, 0.27f, 0.18f, 0f, 0f, 0f).apply { stage = 3 }
+        p(chest, M.rb(0.03f, 0.36f, 0.2f, 0.008f), m.chrome, 0.12f, 0.3f, -0.22f, 0f, 0f, 0f)
+        p(chest, M.rb(0.03f, 0.36f, 0.2f, 0.008f), m.chrome, -0.12f, 0.3f, -0.22f, 0f, 0f, 0f)
+        p(chest, M.cyl(0.05f, 0.06f, 0.1f, 14), m.gun, 0f, 0.48f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.26f, 0.22f, 0.26f, 0.012f), m.chrome, 0f, 0.12f, 0f, 0f, 0f, 0f)
+        p(head, M.cyl(0f, 0.18f, 0.16f, 4), m.chrome, 0f, 0.31f, 0f, 0f, 0.7854f, 0f)
+        p(head, M.cyl(0.075f, 0.075f, 0.03f, 28), m.gold, 0f, 0.13f, 0.135f, 1.5708f, 0f, 0f)
+        p(head, M.cyl(0.05f, 0.05f, 0.04f, 28), m.eye, 0f, 0.13f, 0.145f, 1.5708f, 0f, 0f)
+        p(head, M.sph(0.025f, 20, 14), m.lamp, 0f, 0.41f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(head, M.rb(0.02f, 0.1f, 0.1f, 0.006f), m.enamel, 0.15f, 0.12f, 0f, 0f, 0f, 0f)
+        p(head, M.rb(0.02f, 0.1f, 0.1f, 0.006f), m.enamel, -0.15f, 0.12f, 0f, 0f, 0f, 0f).apply { stage = 1 }
+        p(shL, M.rb(0.24f, 0.18f, 0.26f, 0.012f), m.enamel, 0.04f, 0.04f, 0f, 0f, 0f, 0f).apply { stage = 2 }
+        p(shL, M.pl(0.13f, 0.078f), m.flag, 0.162f, 0.03f, 0f, 0f, 1.5708f, 0f).apply { stage = 2; shadow = false }
+        p(shL, M.rb(0.03f, 0.2f, 0.16f, 0.008f), m.chrome, 0.15f, 0.17f, -0.02f, 0f, 0f, -0.35f).apply { stage = 2 }
+        p(shL, M.cyl(0.06f, 0.06f, 0.3f, 14), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elL, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elL, M.rb(0.17f, 0.3f, 0.17f, 0.012f), m.enamel, 0f, -0.18f, 0f, 0f, 0f, 0f)
+        p(elL, M.rb(0.18f, 0.03f, 0.18f, 0.012f), m.chrome, 0f, -0.3f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.17f, 0.15f, 0.17f, 0.012f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiL, M.rb(0.16f, 0.04f, 0.1f, 0.012f), m.chrome, 0f, -0.06f, 0.05f, 0f, 0f, 0f)
+        p(shR, M.rb(0.24f, 0.18f, 0.26f, 0.012f), m.enamel, -0.04f, 0.04f, 0f, 0f, 0f, 0f)
+        p(shR, M.pl(0.13f, 0.078f), m.flag, -0.162f, 0.03f, 0f, 0f, -1.5708f, 0f).apply { shadow = false }
+        p(shR, M.rb(0.03f, 0.2f, 0.16f, 0.008f), m.chrome, -0.15f, 0.17f, -0.02f, 0f, 0f, 0.35f)
+        p(shR, M.cyl(0.06f, 0.06f, 0.3f, 14), m.gun, 0f, -0.17f, 0f, 0f, 0f, 0f)
+        p(elR, M.sph(0.07f, 20, 14), m.chrome, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(elR, M.rb(0.17f, 0.3f, 0.17f, 0.012f), m.enamel, 0f, -0.18f, 0f, 0f, 0f, 0f)
+        p(elR, M.rb(0.18f, 0.03f, 0.18f, 0.012f), m.chrome, 0f, -0.3f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.17f, 0.15f, 0.17f, 0.012f), m.gun, 0f, 0f, 0f, 0f, 0f, 0f)
+        p(fiR, M.rb(0.16f, 0.04f, 0.1f, 0.012f), m.chrome, 0f, -0.06f, 0.05f, 0f, 0f, 0f)
+    }
+
 
     private fun buildRound(body: Node) {
         val m = looks; val P = PI.toFloat() / 2
@@ -321,7 +598,8 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
 
     /** back on its feet for the knockout replay (keeps the pieces it has lost) */
     /** this robot's own victory pose: Round raises one fist, Square both arms in a V */
-    fun victoryPose() = if (model == 1) "victorySq" else "victory"
+    fun victoryPose() = when (model / 2) { 1 -> "victoryTank"; 2 -> "victorySq"; else -> "victory" }
+    fun heroPose() = when (model / 2) { 1 -> "heroTank"; 2 -> "heroRocket"; else -> "hero" }
     fun unrag() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun startRag(omega: Float, onLand: () -> Unit) {

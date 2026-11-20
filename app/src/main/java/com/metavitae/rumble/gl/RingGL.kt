@@ -64,6 +64,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private var searchT0 = -1f
     private var instantAllowed = false
     private var aimPose: FloatArray? = null
+    private var lastAnchor: FloatArray? = null; private var lastJumpLog = -9f; private var jumps = 0
     private var camFx = 0f; private var camFz = -1f
 
     // ---- the fight, as FightRunner tells it
@@ -147,7 +148,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     fun resetFight() = view.queueEvent { for (b in bots) b.reset(); pieces.clear(); puffs.clear(); recoil.fill(0f); fallStarted = false; ko = null; events.clear(); prevSt.forEach { it.fill(-1) }
         film = Film.NONE; hist.clear(); histEv.clear(); confetti.clear(); bigWin = false; filmSent = ""; filmFresh = true }
     fun startEntrance() = view.queueEvent { for (b in bots) { b.reset(); b.base = "crouch"; b.cur = Poses.all.getValue("crouch").copy(); b.k = 5f; b.bobAmp = .25f; b.eye = 0f; b.eyeTarget = 0f }
-        Thread { Thread.sleep(300); view.queueEvent { bots[0].base = "hero"; bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = "hero"; bots[1].eyeTarget = 1f }
+        Thread { Thread.sleep(300); view.queueEvent { bots[0].base = bots[0].heroPose(); bots[0].eyeTarget = 1f }; Thread.sleep(700); view.queueEvent { bots[1].base = bots[1].heroPose(); bots[1].eyeTarget = 1f }
             Thread.sleep(1300); view.queueEvent { for (b in bots) { b.base = "guard"; b.k = 12f; b.bobAmp = 1f } } }.start() }
     fun winPose(winner: Int) = view.queueEvent { val b = bots[winner]; b.base = b.victoryPose(); b.drive = null; b.k = 8f; b.bobAmp = 2.2f }
 
@@ -261,7 +262,9 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             if (phase == Phase.SEARCHING) {
                 if (searchT0 < 0) searchT0 = t
                 val found = s.getAllTrackables(Plane::class.java).any { it.trackingState == TrackingState.TRACKING && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
-                if (found) phase = Phase.AIM else if (t - searchT0 > 8f) { instantAllowed = true; phase = Phase.AIM }
+                // founder, Nov 19: "sometimes it moves from where it was set" -> no more guessed (instant) placement after 8 s:
+                // a guessed spot is corrected later by Google AR and the ring jumps. The ring is set on a found surface only.
+                if (found) phase = Phase.AIM
             }
             if (phase == Phase.AIM) {
                 val cx = w / 2f; val cy = h / 2f
@@ -271,10 +274,18 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 aimPose = hr?.hitPose?.let { floatArrayOf(it.tx(), it.ty(), it.tz()) }
                 if (autoSet && hr != null && (aimOnSurface || instantAllowed)) { setRequest = true; autoSet = false }
                 if (setRequest) { setRequest = false
-                    if (hr != null) { anchor?.detach(); anchor = hr.createAnchor(); ringYaw = yawFacingYou(); placedAt = t; phase = Phase.PLACED }
+                    if (hr != null) { anchor?.detach(); anchor = hr.createAnchor(); ringYaw = yawFacingYou(); placedAt = t; phase = Phase.PLACED
+                        lastAnchor = null; diary("AR ring set on ${if (hr.trackable is Plane) "a found surface" else "a guessed spot"}, ${"%.2f".format(java.util.Locale.US, sizeM)} m") }
                     else say("The + is not on a surface yet. Aim at the table and move slowly.") }
             } else setRequest = false
             val an = anchor
+            if (phase == Phase.PLACED && an != null && an.trackingState == TrackingState.TRACKING) {
+                val q = an.pose; val la = lastAnchor
+                if (la != null) { val d = sqrt((q.tx() - la[0]) * (q.tx() - la[0]) + (q.ty() - la[1]) * (q.ty() - la[1]) + (q.tz() - la[2]) * (q.tz() - la[2]))
+                    if (d > .02f && t - lastJumpLog > 1f) { lastJumpLog = t; jumps++
+                        diary("AR ring moved ${"%.0f".format(java.util.Locale.US, d * 100)} cm by itself (jump $jumps; camera ${cam.trackingFailureReason.name.lowercase()})") } }
+                lastAnchor = floatArrayOf(q.tx(), q.ty(), q.tz())
+            }
             if (phase == Phase.PLACED && (an == null || an.trackingState != TrackingState.TRACKING)) return false
             return true
         } catch (e: Throwable) { return false }
@@ -398,13 +409,13 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                     film = Film.SLOWFALL; filmT = 0f }
             }
             Film.SLOWFALL -> if (filmT > 3.4f) { film = Film.CELEBRATE; filmT = 0f; confT = if (bigWin) 4.5f else 1.4f; fireT = if (bigWin) 3.6f else 0f
-                val w = bots[k[0]]; w.unrag(); w.base = w.victoryPose(); w.k = 8f; w.bobAmp = if (w.model == 1) 3.2f else 2.4f; filmFresh = true; filmSay("celebrate") }
+                val w = bots[k[0]]; w.unrag(); w.base = w.victoryPose(); w.k = 8f; w.bobAmp = if (w.model / 2 == 2) 3.2f else 2.4f; filmFresh = true; filmSay("celebrate") }
             Film.CELEBRATE -> {
                 val w = bots[k[0]]
                 if (confT > 0f) { confT -= dt; repeat(if (bigWin) 6 else 3) { spawnConfetti(k[0]) } }
                 if (fireT > 0f) { fireT -= dt; if ((fireT * 3f).toInt() != ((fireT + dt) * 3f).toInt()) {
                     val p = floatArrayOf((rnd() - .5f) * 3f, 2.6f + rnd() * .8f, (rnd() - .5f) * 2f); burst(p, 70, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.2f, 1f)) } }
-                w.bobAmp = (if (w.model == 1) 3.0f else 2.2f) + (if (bigWin) sin(t * 7f) else 0f)
+                w.bobAmp = (if (w.model / 2 == 2) 3.0f else 2.2f) + (if (bigWin) sin(t * 7f) else 0f)
                 if (filmT > (if (bigWin) 5.0f else 2.4f)) filmSay("done")
             }
             else -> {}
