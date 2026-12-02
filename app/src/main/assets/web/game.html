@@ -125,6 +125,9 @@ button{font:inherit;color:inherit}
 @keyframes tap{to{width:90px;height:90px;opacity:0}}
 .ring.hold{width:40px;height:40px;border-color:#ff8a3a;transition:width 1s linear,height 1s linear}
 .ring.hold.full{width:120px;height:120px}
+/* 12-01: each half of the screen has its fist's colour (the same glow sits on that fist in the ring): left cyan, right amber */
+.ring.hl{border-color:#40d0ff !important}.ring.hr{border-color:#ffad2e !important}
+.zone.zl{color:#40d0ff;border-color:rgba(64,208,255,.45)}.zone.zr{color:#ffad2e;border-color:rgba(255,173,46,.45)}
 #guardBar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;pointer-events:none;
   font-family:var(--display);font-size:18px;color:var(--cool);-webkit-text-stroke:1px #04121c;letter-spacing:.08em}
 
@@ -274,7 +277,7 @@ body.training .clock,body.training #viewBtn{visibility:hidden}
   <div><div class="clock" id="clock"><b id="clockNum">90</b><span id="clockLbl">Overheat in</span></div><button class="btn" id="pauseBtn">Pause</button><button class="btn" id="viewBtn">View: Free</button></div>
   <div class="card right"><img class="flag" alt="" id="flagB"><div class="who"><b id="nameB">Computer</b><span id="metaB"></span></div><div class="hp" id="hpWrapB"><i id="hpB"></i></div><div class="en"><i id="enB"></i></div></div>
 </div>
-<div class="thumbs pad" id="thumbs" hidden><div class="zone">Left fist</div><div id="hint">Tap = jab · hold, let go = haymaker · flick up = head · two thumbs = guard · swipe = lean</div><div class="zone">Right fist</div></div>
+<div class="thumbs pad" id="thumbs" hidden><div class="zone zl">Left fist</div><div id="hint">Tap = jab · hold, let go = haymaker · flick up = head · two thumbs = guard · swipe = lean</div><div class="zone zr">Right fist</div></div>
 <div id="guardBar" hidden>GUARD</div>
 
 <div class="bar top"></div><div class="bar bot"></div>
@@ -1225,10 +1228,10 @@ function feed(p, live){
 function driveFrom(p, tick){
   for (let i=0;i<2;i++){
     const r = ROBOTS[i], f = p.f[i], st = f[2], hand = f[4], head = f[5], heavy = f[6], slip = f[7], dir = f[8];
-    const el = Math.max(0, (tick - startTick[i]) / 60), M = hand === 1 ? 'M' : '';
+    const el = Math.max(0, (tick - startTick[i]) / 60), M = hand === 1 ? 'M' : '', HM = hand === 0 ? 'M' : '';
     let d = null;
-    if (st === ST.WINDUP) d = heavy ? { name:'cock'+M, w:clamp(el/.4,0,1) } : { name:(head ? 'jabH' : 'jabB')+M, w:clamp(el/.1,0,1) };
-    else if (st === ST.RECOVER) d = heavy ? { name:(head ? 'hayH' : 'hayB')+M, w: el < .06 ? 1 : 1 - ease((el-.06)/.3) } : { name:(head ? 'jabH' : 'jabB')+M, w:1 - ease(el/.16) };
+    if (st === ST.WINDUP) d = heavy ? { name:'cock'+HM, w:clamp(el/.4,0,1) } : { name:(head ? 'jabH' : 'jabB')+M, w:clamp(el/.1,0,1) };
+    else if (st === ST.RECOVER) d = heavy ? { name:(head ? 'hayH' : 'hayB')+HM, w: el < .06 ? 1 : 1 - ease((el-.06)/.3) } : { name:(head ? 'jabH' : 'jabB')+M, w:1 - ease(el/.16) };
     else if (st === ST.GUARD) d = { name:'block', w:1 };
     else if (st === ST.STUN) d = { name:'stun', w:.85 + .15*Math.sin(el*18) };
     else if (slip > 0) d = { name: dir < 0 ? 'leanL' : 'leanR', w:1 };
@@ -1363,7 +1366,7 @@ const touches = new Map();
 let guardOn = false, sentMoves = { jab:0, hay:0, guard:0, lean:0, head:0, ignored:0 };
 const send = c => { if (AND) try { AND.cmd(c); } catch(e){} };
 function ripple(x, y, kind){ const el = document.createElement('div'); el.className = 'ring ' + kind; el.style.left = x+'px'; el.style.top = y+'px';
-  if (kind === 'tap') { el.style.borderColor = 'var(--gold)'; document.body.appendChild(el); setTimeout(() => el.remove(), 400); return el; }
+  if (kind.startsWith('tap')) { el.style.borderColor = 'var(--gold)'; document.body.appendChild(el); setTimeout(() => el.remove(), 400); return el; }
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('full')); return el; }
 let busyAt = 0;
 function busyText(x, y, word){ const now = performance.now(); if (now - busyAt < 250) return; busyAt = now;
@@ -1378,8 +1381,8 @@ function readTouch(kind, t){  // what this touch became (for the fight, or for t
     if (kind !== 'leanL' && kind !== 'leanR') ripple(t.x, t.y, 'busy');
     busyText(t.x, t.y, busy ? 'busy' : 'tired'); sentMoves.ignored++;
   }
-  if (kind === 'jab'){ send(`J,${t.hand},${t.head ? 1 : 0}`); ripple(t.x, t.y, 'tap'); sentMoves.jab++; if (t.head) sentMoves.head++; }
-  else if (kind === 'hay'){ send(`H,${t.hand},${t.head ? 1 : 0}`); t.ring = ripple(t.x, t.y, 'hold'); sentMoves.hay++; if (t.head) sentMoves.head++; }
+  if (kind === 'jab'){ send(`J,${t.hand},${t.head ? 1 : 0}`); ripple(t.x, t.y, 'tap ' + (t.hand ? 'hr' : 'hl')); sentMoves.jab++; if (t.head) sentMoves.head++; }
+  else if (kind === 'hay'){ send(`H,${t.hand},${t.head ? 1 : 0}`); t.ring = ripple(t.x, t.y, 'hold ' + (t.hand ? 'hr' : 'hl')); sentMoves.hay++; if (t.head) sentMoves.head++; }
   else if (kind === 'release'){ send('R'); if (t.ring) { t.ring.remove(); t.ring = null; } }
   else if (kind === 'guardOn'){ send('G1'); $('#guardBar').hidden = false; sentMoves.guard++; }
   else if (kind === 'guardOff'){ send('G0'); $('#guardBar').hidden = true; }

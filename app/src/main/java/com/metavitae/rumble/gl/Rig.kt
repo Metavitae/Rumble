@@ -125,6 +125,24 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
     var eye = 1f; var eyeTarget = 1f
     var posX = homeX; var posZ = 0f; var yaw = if (facing > 0) (PI / 2).toFloat() else (-PI / 2).toFloat()
     private var act: Act? = null
+    // ---- 12-01 "less robotic", founder picked LOOSE AND BOUNCY: every joint is a spring that overshoots and settles.
+    //      Arms are quick and rubbery, the torso follows, the head lags and nods last (overlapping action).
+    private val vel = FloatArray(Pose.K.size)
+    //                         hipsX torsoX torsoY torsoZ headX headY shLx shLz elLx shRx shRz elRx thLx thLz thRx thRz knLx knRx rootZ
+    private val quick = floatArrayOf(.55f, .62f, .66f, .58f, .44f, .40f, 1.0f, .9f, .95f, 1.0f, .9f, .95f, .72f, .7f, .72f, .7f, .75f, .75f, .62f)
+    private val bounce = floatArrayOf(.42f, .34f, .32f, .30f, .24f, .26f, .40f, .36f, .28f, .40f, .36f, .28f, .55f, .5f, .55f, .5f, .5f, .5f, .38f)
+    /** the cartoon squash of a blow: >0 = squashed, springs back through a stretch */
+    private var sq = 0f; private var sqV = 0f
+    /** a blow lands on this robot: squash, a wobble, and the head (or the body) jolts */
+    fun hit(power: Float, head: Boolean) {
+        if (rag != null) return
+        sqV += power * 7f
+        val I = Pose.I
+        if (head) { vel[I.getValue("headX")] -= power * 11f; vel[I.getValue("headY")] += (if (Math.random() < .5) -1 else 1) * power * 6f; vel[I.getValue("torsoX")] -= power * 4f }
+        else { vel[I.getValue("torsoX")] += power * 7f; vel[I.getValue("headX")] += power * 5f }
+        vel[I.getValue("torsoZ")] += ((Math.random() - .5) * 8 * power).toFloat()
+        vel[I.getValue("rootZ")] -= power * 1.6f
+    }
     private class Act(val pose: String, val dur: Float, val pk: Float, val weight: Float) { var t = 0f }
     var rag: Rag? = null
     class Rag(var theta: Float, var om: Float, val roll: Float, val slide: Float) { var landed = false; var bounces = 0; var rest = 0f; val v = FloatArray(Pose.K.size); var T = Pose(); var onLand: (() -> Unit)? = null }
@@ -143,7 +161,7 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
             pt.hidden = true; val m = FloatArray(16); Matrix.multiplyMM(m, 0, n.world, 0, pt.local, 0); out.add(pt to m) }
         return out
     }
-    fun reset() { lostStage = 0; for (n in allNodes(root, ArrayList())) for (pt in n.parts) pt.hidden = false; rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
+    fun reset() { vel.fill(0f); sq = 0f; sqV = 0f; lostStage = 0; for (n in allNodes(root, ArrayList())) for (pt in n.parts) pt.hidden = false; rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         posX = homeX; posZ = 0f; yaw = if (facing > 0) (PI / 2).toFloat() else (-PI / 2).toFloat(); feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun changeModel(m: Int) { if (m == model) return; model = m; build(); reset() }
     fun play(pose: String, dur: Float, pk: Float, weight: Float = 1f) { act = Act(pose, dur, pk, weight) }
@@ -540,12 +558,18 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         else {
             val tg = (Poses.all[base] ?: Poses.guard).copy(); val b = bobAmp
             drive?.let { n -> Poses.all[n]?.let { P -> for (i in tg.v.indices) tg.v[i] += (P.v[i] - tg.v[i]) * driveW } }
-            tg.v[3] += .035f * sin(t * 3.1f + id * 2) * b; tg.v[1] += .025f * sin(t * 6.2f + id) * b; tg.v[5] += .05f * sin(t * 1.7f + id) * b
+            tg.v[3] += .045f * sin(t * 3.1f + id * 2) * b; tg.v[1] += .032f * sin(t * 6.2f + id) * b; tg.v[5] += .06f * sin(t * 1.7f + id) * b
+            tg.v[6] += .05f * sin(t * 6.2f + id + .6f) * b; tg.v[9] += .05f * sin(t * 6.2f + id + 1.1f) * b   // the fists bob with the step
             bobY = .014f * sin(t * 6.2f + id) * b
             act?.let { a -> a.t += dt; val u = a.t / a.dur
                 if (u >= 1f) act = null else { val w = envW(u, a.pk) * a.weight; val P = Poses.all.getValue(a.pose); for (i in tg.v.indices) tg.v[i] += (P.v[i] - tg.v[i]) * w } }
-            val f = 1 - exp(-k * dt)
-            for (i in cur.v.indices) cur.v[i] += (tg.v[i] - cur.v[i]) * f
+            // springs (semi-implicit, small steps so they stay steady at 30 frames a second)
+            val n = max(1, kotlin.math.ceil(dt * 120f).toInt()); val h = dt / n
+            repeat(n) {
+                for (i in cur.v.indices) { val w = k * quick[i]; val a = w * w * (tg.v[i] - cur.v[i]) - 2f * bounce[i] * w * vel[i]
+                    vel[i] += a * h; cur.v[i] += vel[i] * h }
+                val ws = 21f; sqV += (-ws * ws * sq - 2f * .22f * ws * sqV) * h; sq += sqV * h
+            }
         }
         eye += (eyeTarget - eye) * (1 - exp(-9 * dt))
         val flick = if (rag != null && eyeTarget == 0f && eye > .05f && Math.random() < .3) .2f else 1f
@@ -562,6 +586,7 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
         val go = v("rootZ") + (if (r != null) r.slide * ease(r.theta / (PI / 2).toFloat()) else 0f)
         root.px = posX + sin(yaw) * go; root.py = 0f; root.pz = posZ + cos(yaw) * go
         torso.rx = v("torsoX"); torso.ry = v("torsoY"); torso.rz = v("torsoZ")
+        val q = sq.coerceIn(-.35f, .45f); torso.sy = 1f - .32f * q; torso.sx = 1f + .16f * q; torso.sz = 1f + .16f * q
         head.rx = v("headX"); head.ry = v("headY")
         shL.rx = v("shLx"); shL.rz = v("shLz"); shR.rx = v("shRx"); shR.rz = v("shRz"); elL.rx = v("elLx"); elR.rx = v("elRx")
         val f = feet
@@ -600,7 +625,7 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
     /** this robot's own victory pose: Round raises one fist, Square both arms in a V */
     fun victoryPose() = when (model / 2) { 1 -> "victoryTank"; 2 -> "victorySq"; else -> "victory" }
     fun heroPose() = when (model / 2) { 1 -> "heroTank"; 2 -> "heroRocket"; else -> "hero" }
-    fun unrag() { rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
+    fun unrag() { vel.fill(0f); sq = 0f; sqV = 0f; rag = null; act = null; base = "guard"; drive = null; k = 26f; bobAmp = 1f; cur = Poses.guard.copy(); eye = 1f; eyeTarget = 1f
         feet = null; steps[0] = null; steps[1] = null; pivot.rx = 0f; pivot.rz = 0f; apply() }
     fun startRag(omega: Float, onLand: () -> Unit) {
         act = null; drive = null; eyeTarget = 0f
@@ -626,16 +651,20 @@ class Robot(val id: Int, var homeX: Float, val facing: Int, var model: Int, val 
 
     /** The picture of this robot from the fight's state (the same as the 3D page did): what it is doing and for how long. */
     fun driveFrom(st: Int, el: Float, hand: Int, head: Boolean, heavy: Boolean, slip: Int, dir: Int, tell: Float = 0f, tellCode: Int = 0) {
-        val mm = if (hand == 1) "M" else ""
+        // hand 0 = the LEFT fist for every punch (the rules' meaning). Jab poses are drawn on the left arm, haymaker poses on
+        // the right arm, so the mirror goes on opposite hands. (Before 12-01 a left haymaker came out of the right arm.)
+        val mm = if (hand == 1) "M" else ""; val hm = if (hand == 0) "M" else ""
         when (st) {
-            1 -> if (heavy) { drive = "cock$mm"; driveW = (el / .4f).coerceIn(0f, 1f) } else { drive = (if (head) "jabH" else "jabB") + mm; driveW = (el / .1f).coerceIn(0f, 1f) }
-            2 -> if (heavy) { drive = (if (head) "hayH" else "hayB") + mm; driveW = if (el < .06f) 1f else 1 - ease((el - .06f) / .3f) } else { drive = (if (head) "jabH" else "jabB") + mm; driveW = 1 - ease(el / .16f) }
+            1 -> if (heavy) { drive = "cock$hm"; driveW = (el / .4f).coerceIn(0f, 1f) } else { drive = (if (head) "jabH" else "jabB") + mm
+                // a little wind-up first: the fist dips back before it shoots out (12-01 bouncy)
+                driveW = if (el < .04f) -.3f * sin((PI * el / .04f).toFloat()) else ((el - .04f) / .06f).coerceIn(0f, 1f) }
+            2 -> if (heavy) { drive = (if (head) "hayH" else "hayB") + hm; driveW = if (el < .06f) 1f else 1 - ease((el - .06f) / .3f) } else { drive = (if (head) "jabH" else "jabB") + mm; driveW = 1 - ease(el / .16f) }
             3 -> { drive = "block"; driveW = 1f }
             4 -> { drive = "stun"; driveW = .85f + .15f * sin(el * 18) }
             else -> if (slip > 0) { drive = if (dir < 0) "leanL" else "leanR"; driveW = 1f }
                 // the tell: the fist that will punch is pulled back (all the way for a haymaker, half for a jab)
-                // (a jab of hand 0 is the left arm = the mirrored cock; a haymaker of hand 0 is the right arm = cock, as in WINDUP)
-                else if (tell > 0f) { val hv = (tellCode and 4) != 0; val h1 = (tellCode and 1) == 1; drive = "cock" + (if (hv == h1) "M" else ""); driveW = ease(tell.coerceIn(0f, 1f)) * (if ((tellCode and 4) != 0) 1f else .6f) }
+                // (cock pulls the right arm; hand 0 = the left fist = the mirrored cock, for jabs and haymakers alike)
+                else if (tell > 0f) { val h1 = (tellCode and 1) == 1; drive = "cock" + (if (h1) "" else "M"); driveW = ease(tell.coerceIn(0f, 1f)) * (if ((tellCode and 4) != 0) 1f else .6f) }
                 else drive = null
         }
     }

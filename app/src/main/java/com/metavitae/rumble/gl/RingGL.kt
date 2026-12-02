@@ -137,6 +137,8 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     @Volatile var bigWin = false
     /** "replay", "celebrate", "done" for the page */
     var onFilm: ((String) -> Unit)? = null
+    /** the knockout blow hit the head (false = the body) */
+    private var koHead = true
     private val filmCam get() = film == Film.REPLAY || film == Film.SLOWFALL || film == Film.CELEBRATE
     private val botCountry = arrayOf("MX", "CA")
     private class Bit(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val r: Float, val g: Float, val b: Float, var spin: Float)
@@ -211,7 +213,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         val s = if (inAr) sizeM / ring.RING else 1f
         val rise = if (inAr) ((t - placedAt) / 1.2f).coerceIn(0f, 1f) else 1f
         Matrix.setIdentityM(base, 0)
-        if (inAr) { val p = anchor!!.pose; Matrix.translateM(base, 0, p.tx(), p.ty(), p.tz()); Matrix.rotateM(base, 0, ringYaw, 0f, 1f, 0f) }
+        if (inAr) { val p = anchor!!.pose; glideRing(p.tx(), p.ty(), p.tz()); Matrix.translateM(base, 0, ringX, ringY, ringZ); Matrix.rotateM(base, 0, ringYaw, 0f, 1f, 0f) }
         Matrix.scaleM(base, 0, s, s * (.2f + .8f * ease(rise)), s); Matrix.translateM(base, 0, 0f, .3f, 0f)
         if (!inAr) drawArena()
         stepFight(dt)
@@ -247,7 +249,11 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 val qa = pa.rotationQuaternion; val qs = sp.rotationQuaternion
                 val dot = kotlin.math.abs(qa[0] * qs[0] + qa[1] * qs[1] + qa[2] * qs[2] + qa[3] * qs[3])
                 if (fighting && d < 0.004f * 0.004f && dot > 0.99995f) k *= .25f      // tiny shakes: hold still
-                Pose.makeInterpolated(sp, pa, k)
+                // founder 12-01 "the ring moves": the camera picture can't lag, so the 3D view must not lag the phone's
+                // real position either (that made the ring slide while the phone moved). Only the TURN is steadied
+                // (the picture is turned with it); the position is the phone's own.
+                val r = Pose.makeInterpolated(sp, pa, k)
+                Pose(floatArrayOf(pa.tx(), pa.ty(), pa.tz()), r.rotationQuaternion)
             }
             val ss = smooth!!
             ss.inverse().toMatrix(viewM, 0)
@@ -296,6 +302,17 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             return true
         } catch (e: Throwable) { return false }
     }
+    /** founder 12-01: Google AR corrects its anchor now and then (2-24 cm in the diary); the ring glides there over
+     *  about half a second instead of jumping, and millimetre wobbles are smoothed away (ARBuild / PONGAR steady()) */
+    private var ringX = 0f; private var ringY = 0f; private var ringZ = 0f; private var ringOk = false
+    private fun glideRing(x: Float, y: Float, z: Float) {
+        val dx = x - ringX; val dy = y - ringY; val dz = z - ringZ
+        if (!ringOk || placedAt > ringSetT) { ringX = x; ringY = y; ringZ = z; ringOk = true; ringSetT = placedAt; return }
+        val d = sqrt(dx * dx + dy * dy + dz * dz)
+        val k = if (d > .015f) 1 - exp(-lastDt / .22f) else .18f
+        ringX += dx * k; ringY += dy * k; ringZ += dz * k
+    }
+    private var ringSetT = -1f
     /** the ring's robots stand across your view (x across), its z toward you (the same as on the screen) */
     private fun yawFacingYou(): Float = Math.toDegrees(atan2(-camFx.toDouble(), -camFz.toDouble())).toFloat()
 
@@ -387,7 +404,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
     private fun tellGlow(b: Robot, code: Int, p: Float) {
         glowT -= lastDt; if (glowT > 0f) return; glowT = .09f - .05f * p
         val heavy = (code and 4) != 0; val h1 = (code and 1) == 1
-        val f = FloatArray(3); (if (heavy != h1) b.fiR else b.fiL).pos(f)   // the same arm the tell pulls back
+        val f = FloatArray(3); (if (h1) b.fiR else b.fiL).pos(f)   // the punching fist: hand 1 = right, for jabs and haymakers alike (12-01 fix)
         puffs.add(floatArrayOf(f[0], f[1], f[2], 0f, .16f, (if (heavy) .34f else .22f) * (.6f + .6f * p), if (heavy) 1f else 2f))
     }
     private fun filmSay(s: String) { if (filmSent.contains("|$s")) return; filmSent += "|$s"; onFilm?.invoke(s) }
@@ -399,6 +416,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                 if (koTick - first < 20) { film = Film.SLOWFALL; filmT = 2.5f; return }      // nothing to replay: straight to the winner
                 replayFrom = max(first, koTick - 110); replayTick = replayFrom.toFloat()
                 replayEv = histEv.indexOfFirst { it[0] >= replayFrom }.let { if (it < 0) histEv.size else it }
+                koHead = histEv.lastOrNull { it[0] <= koTick + 1 && (it[1] == 0 || it[1] == 3 || it[1] == 4) }?.let { it[5] == 1 } ?: true
                 for (b in bots) b.unrag(); prevSt.forEach { it.fill(-1) }; recoil.fill(0f)
                 film = Film.REPLAY; filmT = 0f; filmFresh = true; filmSay("replay") }
             Film.REPLAY -> {
@@ -411,7 +429,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
                     bots[i].driveFrom(st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 4], s[o + 5] == 1, s[o + 6] == 1, s[o + 7], s[o + 8])
                     setLunge(i, st, max(0f, (replayTick - startTick[i]) / 60f), s[o + 6] == 1) }
                 while (replayEv < histEv.size && histEv[replayEv][0] <= replayTick) { val e = histEv[replayEv]; onEvent(e); replayEv++
-                    if (e[0] >= koTick - 1 && (e[1] == 0 || e[1] == 3 || e[1] == 4)) { val p = FloatArray(3); bots[k[1]].headFront(p); burst(p, 90, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.3f, 1f)); ring.kick(.02f) } }
+                    if (e[0] >= koTick - 1 && (e[1] == 0 || e[1] == 3 || e[1] == 4)) { val p = FloatArray(3); if (e[5] == 1) bots[k[1]].headFront(p) else { bots[k[1]].chestFront(p); p[1] += .05f }; burst(p, 90, true); puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .3f, 1.3f, 1f)); ring.kick(.02f) } }
                 footwork(replayTick / 60f, frozen = false)
                 if (replayTick >= koTick + 14) { bots[k[0]].drive = null
                     bots[k[1]].startRag(1.6f) { val p = FloatArray(3); bots[k[1]].hips.pos(p); burst(p, 30, false); ring.kick(.03f) }
@@ -460,7 +478,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             val p = if (film == Film.REPLAY) ((replayTick - replayFrom) / (koTick - replayFrom).toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f) else 1f
             // three zoom-ins on the way to the knockout blow (cuts, like a TV replay), wider again for the slow fall
             dist = if (film == Film.SLOWFALL) 2.8f else when { p < .5f -> 3.4f; p < .72f -> 2.6f; p < .88f -> 2.0f; else -> 1.6f }
-            if (film == Film.REPLAY) { tgt[0] = tgt[0] * .6f + o[0] * .4f; tgt[2] = tgt[2] * .6f + o[2] * .4f }   // the blow: between the two heads
+            if (film == Film.REPLAY) { if (!koHead) tgt[1] -= .37f; tgt[0] = tgt[0] * .6f + o[0] * .4f; tgt[2] = tgt[2] * .6f + o[2] * .4f }   // the blow: where it lands (head or body, founder 12-01)
             val ax = o[0] - tgt[0]; val az = o[2] - tgt[2]; ang = atan2(ax, az) + 1.35f + (if (film == Film.SLOWFALL) filmT * .18f else 0f); up = .3f
             if (film == Film.SLOWFALL) { l.hips.pos(tgt) } }
         val ex = tgt[0] + sin(ang) * dist; val ey = tgt[1] + .3f + up * dist + .15f; val ez = tgt[2] + cos(ang) * dist
@@ -479,6 +497,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
         when (type) {
             0, 3, 4 -> { if (e[5] == 1) tgt.headFront(p) else { tgt.chestFront(p); p[1] += .05f }; val big = type != 0; burst(p, if (big) 70 else 36, true)
                 tgt.play("react", if (big) .55f else .34f, .22f, if (big) 1f else .65f); if (big) ring.kick(.015f)
+                tgt.hit(if (type == 4) 1.4f else if (big) 1f else .45f, e[5] == 1)   // 12-01 loose and bouncy: squash, wobble, head jolt
                 // every blow knocks something loose: bolts and nuts fly, a flash, smoke on the big ones, and the robot is pushed back
                 bolts(p, tgt, if (type == 4) 8 else if (big) 6 else 2)
                 puffs.add(floatArrayOf(p[0], p[1], p[2], 0f, .22f, if (big) .9f else .5f, 1f))
@@ -528,6 +547,7 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             uAlphaNow = .22f; for ((i, b) in bots.withIndex()) if (ghost[i]) drawNode(b.root, b); uAlphaNow = 1f
             GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND) }
         drawPuffs()
+        drawFistGlow()
         drawConfetti()
         // sparks: glowing points
         if (sparks.isNotEmpty()) {
@@ -662,6 +682,29 @@ class RingGL(private val a: Activity, val ar: Boolean, face: Typeface?, private 
             else if (q[6] == 2f) { GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); val a = 1 - age; GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .75f, .9f, 1f, a) }
             else { GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA); val a = .45f * (1 - age) * min(1f, age * 6); GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .72f, .74f, .8f, a) }
             pl.bind(aP, -1, aT); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pl.count); off(aP, -1, aT) }
+        GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
+    }
+    /** founder 12-01: the left half of the screen is always YOUR robot's left fist; a faint glow on each fist in its
+     *  half's colour (left cyan, right amber) shows which is which from wherever you stand */
+    @Volatile var fistGlow = true
+    private fun drawFistGlow() {
+        if (!fistGlow || ko != null || filmCam || fpOn) return
+        val b = bots[0]; if (b.rag != null || ghost[0]) return
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE); GLES20.glDepthMask(false); GLES20.glUseProgram(Shade.flat); GLES20.glDisable(GLES20.GL_CULL_FACE)
+        val pl = M.pl(1f, 1f); val aP = Shade.a(Shade.flat, "aP"); val aT = Shade.a(Shade.flat, "aT")
+        val inv = FloatArray(16); val bv = FloatArray(16); Matrix.multiplyMM(bv, 0, viewM, 0, base, 0); Matrix.invertM(inv, 0, bv, 0)
+        fun n3(o: Int) { val l = sqrt(inv[o] * inv[o] + inv[o + 1] * inv[o + 1] + inv[o + 2] * inv[o + 2]).coerceAtLeast(1e-6f); inv[o] /= l; inv[o + 1] /= l; inv[o + 2] /= l }
+        n3(0); n3(4); n3(8)
+        val f = FloatArray(3); val pulse = .85f + .15f * sin(t * 3f)
+        for (side in 0..1) {
+            (if (side == 0) b.fiL else b.fiR).pos(f); val size = .34f
+            val model = floatArrayOf(inv[0] * size, inv[1] * size, inv[2] * size, 0f, inv[4] * size, inv[5] * size, inv[6] * size, 0f, inv[8], inv[9], inv[10], 0f, f[0], f[1], f[2], 1f)
+            Matrix.multiplyMM(mm, 0, base, 0, model, 0); Matrix.multiplyMM(mvp, 0, vp, 0, mm, 0)
+            GLES20.glUniformMatrix4fv(Shade.u(Shade.flat, "uMVP"), 1, false, mvp, 0); GLES20.glUniform1f(Shade.u(Shade.flat, "uSoft"), 1f)
+            val a = .30f * pulse
+            if (side == 0) GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), .25f, .82f, 1f, a) else GLES20.glUniform4f(Shade.u(Shade.flat, "uC"), 1f, .68f, .18f, a)
+            pl.bind(aP, -1, aT); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pl.count); off(aP, -1, aT)
+        }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
     }
     private fun drawCameraSteady() {
